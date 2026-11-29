@@ -36,8 +36,14 @@ TASKS = ROOT / "tasks"
 RUNS = ROOT / "runs"
 AUDIT = RUNS / "audit.jsonl"
 
-BACKENDS = {"direct": "scripts/run_once.py", "runtime": "scripts/run_runtime.py"}
+BACKENDS = {
+    "direct": "scripts/run_once.py",
+    "runtime": "scripts/run_runtime.py",
+    "protocol": "scripts/run_protocol.py",
+}
+PROTOCOLS = ("2p.single", "3p.single", "3p.dual")
 PROVIDERS = {"deepseek", "ark"}
+DEFAULT_PROTOCOL_LIMITS = {"timeout": 300.0, "max_tokens": 16384, "budget_tokens": 500000}
 RUN_ID_RE = re.compile(r"run ([0-9]{8}T[0-9]{6}-[0-9a-f]{6})")
 
 
@@ -65,8 +71,26 @@ def list_tasks(tasks_dir: Path = TASKS) -> list[dict[str, Any]]:
     return items
 
 
-def validate_request(payload: Any, available: set[str]) -> tuple[dict[str, str] | None, str]:
-    """校验起运行请求。返回 (规范化参数, 错误信息)，二者必有其一为空。"""
+def parse_seat(value: Any, field: str) -> tuple[tuple[str, str] | None, str]:
+    """把 "provider/model" 解析成二元组；格式不对给一句人话。"""
+    text = str(value or "").strip()
+    if not text:
+        return None, f"{field} 不能为空（格式 provider/model，如 ark/deepseek-v4-1-flash-261017）"
+    provider, _, model = text.partition("/")
+    provider, model = provider.strip(), model.strip()
+    if not provider or not model:
+        return None, f"{field} 格式应为 provider/model，实际收到 {text!r}"
+    if provider not in PROVIDERS:
+        return None, f"{field} 的 provider 只能是 {' / '.join(sorted(PROVIDERS))}"
+    return (provider, model), ""
+
+
+def validate_request(payload: Any, available: set[str]) -> tuple[dict[str, Any] | None, str]:
+    """校验起运行请求。返回 (规范化参数, 错误信息)，二者必有其一为空。
+
+    单轮/多步用 provider + model；协议用 proposer/reviewer（+ arbiter / proposer_b）。
+    协议模式下 `reviewer` 必填——不替用户猜一个默认座位。
+    """
     if not isinstance(payload, dict):
         return None, "请求体必须是 JSON 对象"
 
@@ -86,7 +110,99 @@ def validate_request(payload: Any, available: set[str]) -> tuple[dict[str, str] 
     if not model:
         return None, "缺少 model"
 
-    return {"task_id": task_id, "backend": backend, "provider": provider, "model": model}, ""
+    params: dict[str, Any] = {
+        "task_id": task_id,
+        "backend": backend,
+        "provider": provider,
+        "model": model,
+    }
+    if backend == "runtime":
+        try:
+            budget = int(payload.get("budget", 20))
+        except (TypeError, ValueError):
+            return None, "budget 必须是整数"
+        if not 3 <= budget <= 40:
+            return None, "budget 只能在 3–40 之间"
+        params["budget"] = budget
+        return params, ""
+    if backend != "protocol":
+        return params, ""
+
+    protocol = str(payload.get("protocol", "2p.single")).strip() or "2p.single"
+    if protocol not in PROTOCOLS:
+        return None, f"protocol 只能是 {' / '.join(PROTOCOLS)}"
+    params["protocol"] = protocol
+
+    reviewer, error = parse_seat(payload.get("reviewer"), "reviewer")
+    if reviewer is None:
+        return None, error
+    params["reviewer"] = reviewer
+
+    if protocol.startswith("3p"):
+        arbiter_raw = payload.get("arbiter") or payload.get("reviewer")
+        arbiter, error = parse_seat(arbiter_raw, "arbiter")
+        if arbiter is None:
+            return None, error
+        params["arbiter"] = arbiter
+
+    if protocol == "3p.dual":
+        proposer_b_raw = payload.get("proposer_b") or f"{provider}/{model}"
+        proposer_b, error = parse_seat(proposer_b_raw, "proposer_b")
+        if proposer_b is None:
+            return None, error
+        params["proposer_b"] = proposer_b
+
+    try:
+        rounds = int(payload.get("rounds", 2))
+    except (TypeError, ValueError):
+        return None, "rounds 必须是整数"
+    if not 1 <= rounds <= 4:
+        return None, "rounds 只能在 1–4 之间"
+    params["rounds"] = rounds
+    return params, ""
+
+
+def build_command(params: dict[str, Any]) -> list[str]:
+    """把规范化参数拼成命令行。纯函数，便于单测。
+
+    三个入口的开关并不一致，必须分别拼：
+    - run_once 有 --no-prepare；
+    - run_runtime 没有 --no-prepare，用 --budget 限步数；
+    - run_protocol 用 --proposer/--reviewer 等座位参数，没有 --provider/--model。
+    """
+    backend = str(params["backend"])
+    command = [sys.executable, BACKENDS[backend], "--task", f"tasks/{params['task_id']}"]
+
+    if backend == "protocol":
+        command += [
+            "--proposer",
+            f"{params['provider']}/{params['model']}",
+            "--reviewer",
+            f"{params['reviewer'][0]}/{params['reviewer'][1]}",
+        ]
+        if "arbiter" in params:
+            command += ["--arbiter", f"{params['arbiter'][0]}/{params['arbiter'][1]}"]
+        if "proposer_b" in params:
+            command += ["--proposer-b", f"{params['proposer_b'][0]}/{params['proposer_b'][1]}"]
+        limits = DEFAULT_PROTOCOL_LIMITS
+        command += [
+            "--rounds",
+            str(params.get("rounds", 2)),
+            "--timeout",
+            str(limits["timeout"]),
+            "--max-tokens",
+            str(limits["max_tokens"]),
+            "--budget-tokens",
+            str(limits["budget_tokens"]),
+        ]
+        return command
+
+    command += ["--provider", str(params["provider"]), "--model", str(params["model"])]
+    if backend == "direct":
+        command.append("--no-prepare")
+    else:  # runtime
+        command += ["--budget", str(params.get("budget", 20))]
+    return command
 
 
 def summarize_run(events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -160,13 +276,26 @@ class Job:
     run_id: str | None = None
     started_at: str = ""
     finished_at: str = ""
+    params: dict[str, Any] = field(default_factory=dict)
+    started_utc: str = ""
     output: deque[str] = field(default_factory=lambda: deque(maxlen=80))
+
+    def seats(self) -> dict[str, str]:
+        """协议模式下把座位摊平成 "provider/model"，方便页面直接显示。"""
+        text = {"proposer": f"{self.provider}/{self.model}"}
+        for key in ("reviewer", "arbiter", "proposer_b"):
+            seat = self.params.get(key)
+            if seat:
+                text[key] = f"{seat[0]}/{seat[1]}"
+        return text
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "job_id": self.job_id,
             "task_id": self.task_id,
             "backend": self.backend,
+            "protocol": self.params.get("protocol"),
+            "seats": self.seats(),
             "provider": self.provider,
             "model": self.model,
             "status": self.status,
@@ -196,12 +325,17 @@ class Workbench:
                 f"任务 {params['task_id']} 的工作区未准备：请先运行 "
                 f"python scripts/prepare_task.py --task tasks/{params['task_id']}"
             )
-        if not capabilities_present(params["provider"], params["model"], self.root / "runs"):
-            return None, (
-                f"缺少能力表 capabilities.{params['provider']}.{params['model']}.json：请先运行 "
-                f"python scripts/test_connection.py --provider {params['provider']} "
-                f"--models {params['model']}"
-            )
+        seats = {"proposer": (params["provider"], params["model"])}
+        for key in ("reviewer", "arbiter", "proposer_b"):
+            if params.get(key):
+                seats[key] = params[key]
+        for seat_name, (seat_provider, seat_model) in seats.items():
+            if not capabilities_present(seat_provider, seat_model, self.root / "runs"):
+                return None, (
+                    f"缺少 {seat_name} 的能力表 capabilities.{seat_provider}.{seat_model}.json："
+                    f"请先运行 python scripts/test_connection.py --provider {seat_provider} "
+                    f"--models {seat_model}"
+                )
 
         with self._lock:
             if self._active is not None:
@@ -212,10 +346,12 @@ class Workbench:
             job = Job(
                 job_id=job_id,
                 task_id=params["task_id"],
+                params=dict(params),
                 backend=params["backend"],
                 provider=params["provider"],
                 model=params["model"],
                 started_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                started_utc=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + "Z",
             )
             self.jobs[job_id] = job
             self._active = job_id
@@ -228,17 +364,8 @@ class Workbench:
 
     # -- 内部 ------------------------------------------------------
     def _run(self, job: Job) -> None:
-        command = [
-            sys.executable,
-            str(self.root / BACKENDS[job.backend]),
-            "--task",
-            f"tasks/{job.task_id}",
-            "--no-prepare",
-            "--provider",
-            job.provider,
-            "--model",
-            job.model,
-        ]
+        command = build_command(job.params)
+        command[1] = str(self.root / command[1])
         try:
             proc = subprocess.Popen(
                 command,
@@ -269,14 +396,19 @@ class Workbench:
         job.status = "done" if proc.returncode == 0 else "failed"
         job.finished_at = time.strftime("%Y-%m-%dT%H:%M:%S")
         if not job.run_id:
-            job.run_id = self._latest_run_id(job.started_at)
+            job.run_id = self._latest_run_id(job.started_utc)
         self._release(job)
 
-    def _latest_run_id(self, since: str) -> str | None:
-        """输出里没抓到 run_id 时，从审计里按时间兜底找一次。"""
+    def _latest_run_id(self, since_utc: str) -> str | None:
+        """输出里没抓到 run_id 时，从审计里按时间兜底找一次。
+
+        `since_utc` 必须是**带时区的 UTC 时间**：审计里的 `ts` 是 UTC，
+        而页面显示的 `started_at` 是本地时间，两者直接比字符串会全错。
+        """
         if not self.audit.is_file():
             return None
         newest = None
+        newest_ts = ""
         for line in self.audit.read_text(encoding="utf-8").splitlines():
             if "run_start" not in line:
                 continue
@@ -284,8 +416,9 @@ class Workbench:
                 event = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            ts = str(event.get("ts", ""))[:19].replace("T", " ")
-            if ts >= since:
+            ts = str(event.get("ts", ""))
+            if ts >= since_utc and ts >= newest_ts:
+                newest_ts = ts
                 newest = event.get("run_id") or newest
         return newest
 

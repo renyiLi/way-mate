@@ -169,6 +169,7 @@ def main() -> int:
     print(f"结果   {run.outcome.value} —— {run.reason}")
     print(f"轮次   {len(run.rounds)}    token {run.budget.tokens}    调用 {run.budget.calls} 次")
     print(f"同模型兼角 {'是' if run.self_played else '否'}")
+    print(f"审计   runs/audit.jsonl（run {run.run_id}）")
     print("═" * 78)
     if run.outcome.value != "accepted":
         last = run.rounds[-1].gate if run.rounds else None

@@ -178,6 +178,34 @@ loop: {repair_rounds: 3, stop_on: all_green, on_exhausted: escalate_to_human}
 `backend` 取 `direct` / `runtime`（默认 `direct`）；`provider` 取 `deepseek` / `ark`（默认 `deepseek`）。
 `task_id` 必须在 `tasks/` 下存在，`model` 必须有能力表，否则返回 400 并说明要先跑哪条命令。
 
+**协议模式**：`backend` 取 `"protocol"` 时，改传座位参数（`--provider/--model` 不适用）：
+
+```json
+{
+  "task_id": "tabulate-366",
+  "backend": "protocol",
+  "protocol": "2p.single",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "reviewer": "ark/deepseek-v4-1-flash-261017",
+  "arbiter": "ark/deepseek-v4-1-flash-261017",
+  "proposer_b": "deepseek/deepseek-chat",
+  "rounds": 1
+}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `protocol` | 否 | `2p.single` / `3p.single` / `3p.dual`，默认 `2p.single` |
+| `provider` + `model` | 是 | **提案座位** |
+| `reviewer` | **是** | 复核座位，格式 `provider/model`；不替用户猜默认值 |
+| `arbiter` | 3p 时 | 缺省沿用 `reviewer` |
+| `proposer_b` | `3p.dual` 时 | 缺省沿用提案座位（即同模型双提案） |
+| `rounds` | 否 | 1–4，默认 2 |
+
+所有座位的模型都必须有对应能力表，否则返回 409 并指出缺哪一张。
+`runtime` 模式可传 `budget`（步数，3–40，默认 20）。
+
 `GET /api/jobs/{job_id}` 关键字段：
 
 ```json

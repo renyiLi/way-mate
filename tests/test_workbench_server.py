@@ -124,3 +124,132 @@ def test_load_run_returns_none_for_unknown(tmp_path: Path):
     audit.write_text('{"event":"run_start","run_id":"r1"}\n', encoding="utf-8")
     assert ws.load_run("r2", audit) is None
     assert ws.load_run("r1", audit)["run_id"] == "r1"
+
+
+def test_parse_seat_accepts_provider_model():
+    seat, error = ws.parse_seat("ark/deepseek-v4-1-flash-261017", "reviewer")
+    assert error == ""
+    assert seat == ("ark", "deepseek-v4-1-flash-261017")
+
+
+def test_parse_seat_rejects_bad_formats():
+    for value in ("", "no-slash", "openai/gpt", "/model", "ark/"):
+        seat, error = ws.parse_seat(value, "reviewer")
+        assert seat is None, value
+        assert error, value
+
+
+def test_validate_protocol_requires_reviewer():
+    _, error = ws.validate_request(
+        {"task_id": "a-1", "backend": "protocol", "model": "deepseek-chat"}, {"a-1"}
+    )
+    assert "reviewer" in error
+
+
+def test_validate_protocol_dual_defaults_proposer_b_to_proposer():
+    params, error = ws.validate_request(
+        {
+            "task_id": "a-1",
+            "backend": "protocol",
+            "protocol": "3p.dual",
+            "provider": "deepseek",
+            "model": "deepseek-chat",
+            "reviewer": "ark/flash",
+        },
+        {"a-1"},
+    )
+    assert error == ""
+    assert params["proposer_b"] == ("deepseek", "deepseek-chat")
+    assert params["arbiter"] == ("ark", "flash")  # 缺省沿用 reviewer
+
+
+def test_validate_protocol_rejects_bad_rounds():
+    for rounds in (0, 5, "x"):
+        _, error = ws.validate_request(
+            {
+                "task_id": "a-1",
+                "backend": "protocol",
+                "model": "deepseek-chat",
+                "reviewer": "ark/flash",
+                "rounds": rounds,
+            },
+            {"a-1"},
+        )
+        assert "rounds" in error
+
+
+def test_validate_runtime_carries_budget():
+    params, error = ws.validate_request(
+        {"task_id": "a-1", "backend": "runtime", "model": "deepseek-chat"}, {"a-1"}
+    )
+    assert error == ""
+    assert params["budget"] == 20
+
+
+def test_build_command_direct_has_no_prepare():
+    command = ws.build_command(
+        {"task_id": "a-1", "backend": "direct", "provider": "deepseek", "model": "deepseek-chat"}
+    )
+    assert command[1].endswith("run_once.py")
+    assert "--no-prepare" in command
+    assert "--provider" in command and "deepseek-chat" in command
+
+
+def test_build_command_runtime_has_budget_and_no_no_prepare():
+    """run_runtime 不接受 --no-prepare；给错会直接 argparse 报错。"""
+    command = ws.build_command(
+        {
+            "task_id": "a-1",
+            "backend": "runtime",
+            "provider": "deepseek",
+            "model": "deepseek-chat",
+            "budget": 25,
+        }
+    )
+    assert command[1].endswith("run_runtime.py")
+    assert "--no-prepare" not in command
+    assert command[command.index("--budget") + 1] == "25"
+
+
+def test_build_command_protocol_uses_seat_flags():
+    command = ws.build_command(
+        {
+            "task_id": "a-1",
+            "backend": "protocol",
+            "provider": "deepseek",
+            "model": "deepseek-chat",
+            "reviewer": ("ark", "flash"),
+            "arbiter": ("ark", "flash"),
+            "proposer_b": ("deepseek", "deepseek-chat"),
+            "rounds": 2,
+            "protocol": "3p.dual",
+        }
+    )
+    assert command[1].endswith("run_protocol.py")
+    assert "--provider" not in command and "--model" not in command
+    assert command[command.index("--proposer") + 1] == "deepseek/deepseek-chat"
+    assert command[command.index("--reviewer") + 1] == "ark/flash"
+    assert "--proposer-b" in command
+    assert command[command.index("--rounds") + 1] == "2"
+
+
+def test_latest_run_id_compares_utc_not_local(tmp_path: Path):
+    """审计 ts 是 UTC、页面 started_at 是本地时间，混着比会全错。"""
+    audit = tmp_path / "audit.jsonl"
+    audit.write_text(
+        json.dumps(
+            {"event": "run_start", "run_id": "r-early", "ts": "2026-11-29T07:49:00.000+00:00"},
+            ensure_ascii=False,
+        )
+        + "\n"
+        + json.dumps(
+            {"event": "run_start", "run_id": "r-late", "ts": "2026-11-29T07:52:00.000+00:00"},
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    bench = ws.Workbench(root=tmp_path, audit=audit)
+    assert bench._latest_run_id("2026-11-29T07:48:00Z") == "r-late"
+    assert bench._latest_run_id("2026-11-29T07:50:00Z") == "r-late"
+    assert bench._latest_run_id("2026-11-29T08:00:00Z") is None

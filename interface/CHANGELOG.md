@@ -143,6 +143,34 @@ const timer = setInterval(async () => {
 2. `400` 表示参数不合法，`409` 表示环境没准备好（工作区未 prepare、缺能力表、已有运行）；
 3. 这是演示层，**不属于论文范围**；接入它不需要改动论文任何表述。
 
+## 2026-11-29 · 修改 · 接口支持协议运行（可解除「协议」按钮置灰）
+
+**影响面**：`POST /api/runs` 新增 `backend: "protocol"`；既有 `direct` / `runtime` 行为不变。
+**迁移**：前端可以解除发起页的协议按钮置灰。
+
+请求体（`backend = "protocol"`）：
+
+```json
+{
+  "task_id": "tabulate-366",
+  "backend": "protocol",
+  "protocol": "2p.single",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "reviewer": "ark/deepseek-v4-1-flash-261017",
+  "rounds": 1
+}
+```
+
+- `reviewer` **必填**（格式 `provider/model`）——服务端不替用户猜座位；
+- `arbiter` 在 3p 时使用，缺省沿用 `reviewer`；`proposer_b` 在 `3p.dual` 时使用，缺省沿用提案座位；
+- `GET /api/jobs/{job_id}` 的返回多两个字段：`protocol`（如 `2p.single`）与
+  `seats`（`{"proposer": "...", "reviewer": "..."}`），可直接显示"谁坐哪个座位"；
+- 协议运行的耗时明显更长（一次 2p 单轮实测 **约 60 秒、48k token、2 次调用**），
+  页面轮询保持每秒一次即可，不要设总超时。
+
+错误口径与之前一致：参数问题 `400`、环境/能力表问题 `409`，`error` 文案可直接显示。
+
 ## 前端反馈区
 
 > 前端会话如果发现字段不够用、语义不清、拿不到数据，写在这里，不要自己造字段。
