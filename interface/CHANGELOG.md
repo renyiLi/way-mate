@@ -61,8 +61,8 @@ experiments/summary.json        ← 由 scripts/build_summary.py 生成（请勿
 ```json
 {
   "task_count": 20,
-  "tier_counts": { "easy": 5, "medium": 8, "hard": 7 },
-  "baseline": { "model": "deepseek-chat", "passed": 31, "reps": 60, "source": "11/26/3" },
+  "tier_counts": { "easy": 5, "medium": 9, "hard": 6 },
+  "baseline": { "model": "deepseek-chat", "passed": 53, "reps": 100, "source": "11/28/1" },
   "protocol_ladder": {
     "tasks": ["moreitertools-1270", "..."],
     "rows": [ { "mode": "single-turn", "label": "...", "passed": 3, "total": 4, "source": "11/26/3" } ],
@@ -71,7 +71,7 @@ experiments/summary.json        ← 由 scripts/build_summary.py 生成（请勿
   "negative_results": ["..."],
   "tasks": [
     { "id": "tabulate-366", "title": "...", "tier": "easy", "repo": "python-tabulate",
-      "measured": { "model": "deepseek-chat", "passed": 3, "reps": 3, "date": "2026-11-26" } }
+      "measured": { "model": "deepseek-chat", "passed": 5, "reps": 5, "date": "2026-11-28" } }
   ]
 }
 ```
@@ -81,6 +81,22 @@ experiments/summary.json        ← 由 scripts/build_summary.py 生成（请勿
 - `tier` 是 **`deepseek-chat` 的实测档位**，不是"任务的绝对难度"，页面上要标出模型；
 - `protocol_ladder.rows` 的 `total` 只有 4，**不要画成百分比进度条**，直接写 "3/4"；
 - `negative_results` 是给论文用的结论，前端若要展示，请原样引用，不要改写。
+
+## 2026-11-29 · 补充 · 两处已就绪、前端尚未消费的数据
+
+**影响面**：不改变既有字段，只是提示两组可直接用的数据。
+
+1. **`task.json` 现已带 `measured`**（每任务 5 次实测）：
+   ```json
+   "measured": { "model": "deepseek-chat", "passed": 5, "reps": 5, "date": "2026-11-28" }
+   ```
+   页面目前只显示 `tier`。但论文口径已改为"`tier` 只是当次测量的归类，不是任务的绝对难度"，
+   所以任务卡上**建议同时显示 `measured`**（如 `5/5 · 2026-11-28`），否则读者会把档位当固定属性。
+
+2. **`experiments/summary.json` 已生成**（11-27 公告过，目前前端未读）。
+   它包含 `tier_counts`、`baseline`（53/100，source `11/28/1`）、`protocol_ladder`、
+   `negative_results` 与逐任务 `measured`。概览页若要加"实验结论"块，可直接读它，
+   不必自己从 376 个运行里聚合。该文件由 `scripts/build_summary.py` 生成，请勿手改。
 
 ## 前端反馈区
 

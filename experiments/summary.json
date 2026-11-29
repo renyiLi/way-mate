@@ -10,7 +10,7 @@
     "model": "deepseek-chat",
     "passed": 53,
     "reps": 100,
-    "source": "11/26/3"
+    "source": "11/28/1"
   },
   "protocol_ladder": {
     "tasks": [
