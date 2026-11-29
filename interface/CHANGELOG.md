@@ -98,6 +98,51 @@ experiments/summary.json        ← 由 scripts/build_summary.py 生成（请勿
    `negative_results` 与逐任务 `measured`。概览页若要加"实验结论"块，可直接读它，
    不必自己从 376 个运行里聚合。该文件由 `scripts/build_summary.py` 生成，请勿手改。
 
+## 2026-11-29 · 新增 · 本地接口服务（可直接接"点一下运行"）
+
+**状态**：已实现并实测通过。**影响面**：新增能力，不改任何既有字段。
+
+```bash
+python scripts/workbench_server.py --port 8100
+# 页面： http://127.0.0.1:8100/web/     （与本机服务同源，无跨域）
+```
+
+五个接口（详见 `API.md` §6）：
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/api/health` | 存活检查 |
+| GET | `/api/tasks` | 20 条任务，含 `tier` 与 `measured` |
+| POST | `/api/runs` | 起一次运行，返回 `job_id` |
+| GET | `/api/jobs/{job_id}` | 状态 + `output_tail` + `run_id` |
+| GET | `/api/runs/{run_id}` | 四类闸门 + token + 耗时 |
+
+前端接法（轮询即可，无需 SSE）：
+
+```js
+const { job_id } = await fetch('/api/runs', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ task_id, backend: 'direct', provider: 'deepseek', model: 'deepseek-chat' }),
+}).then(r => r.json());
+
+const timer = setInterval(async () => {
+  const job = await fetch(`/api/jobs/${job_id}`).then(r => r.json());
+  render(job.output_tail);               // 末 30 行，够做"闸门逐项变色"
+  if (job.status !== 'running') {
+    clearInterval(timer);
+    const run = await fetch(`/api/runs/${job.run_id}`).then(r => r.json());
+    renderGates(run.gates);              // 四类闸门 + detail
+  }
+}, 1000);
+```
+
+要注意的三点：
+
+1. **同一时刻只允许一个运行**，第二个请求会得到 `409`——页面应禁用按钮而不是排队；
+2. `400` 表示参数不合法，`409` 表示环境没准备好（工作区未 prepare、缺能力表、已有运行）；
+3. 这是演示层，**不属于论文范围**；接入它不需要改动论文任何表述。
+
 ## 前端反馈区
 
 > 前端会话如果发现字段不够用、语义不清、拿不到数据，写在这里，不要自己造字段。

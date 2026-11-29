@@ -1,0 +1,390 @@
+"""本地工作台服务：把"看一眼"变成"点一下跑一次"。
+
+    python scripts/workbench_server.py --port 8100
+    浏览器打开 http://127.0.0.1:8100/web/
+
+设计约束（都是为安全与可预测）：
+
+- **只绑 127.0.0.1**，不对外网开放；
+- 只调用白名单里的入口脚本，不接受任意命令；
+- `task_id` 必须在 `tasks/` 下真实存在，`model` 必须有能力表；
+- **同一时刻只允许一个运行**，并发请求返回 409；
+- 静态页面也由本服务提供，因此没有跨域问题。
+
+它是演示层，不属于论文的实验范围；论文里的"不实现 HTTP 服务"指的是 `src/dbw` 判定内核。
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from collections import deque
+from dataclasses import dataclass, field
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+TASKS = ROOT / "tasks"
+RUNS = ROOT / "runs"
+AUDIT = RUNS / "audit.jsonl"
+
+BACKENDS = {"direct": "scripts/run_once.py", "runtime": "scripts/run_runtime.py"}
+PROVIDERS = {"deepseek", "ark"}
+RUN_ID_RE = re.compile(r"run ([0-9]{8}T[0-9]{6}-[0-9a-f]{6})")
+
+
+# ------------------------------------------------------------------ 纯函数
+
+
+def list_tasks(tasks_dir: Path = TASKS) -> list[dict[str, Any]]:
+    """列出任务配方里页面需要的字段；坏 JSON 跳过而不炸整个列表。"""
+    items: list[dict[str, Any]] = []
+    for path in sorted(tasks_dir.glob("*/task.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        items.append(
+            {
+                "id": data.get("id", path.parent.name),
+                "title": data.get("title", ""),
+                "tier": data.get("tier", ""),
+                "measured": data.get("measured"),
+                "target_test": data.get("target_test"),
+                "repo": data.get("repo", ""),
+            }
+        )
+    return items
+
+
+def validate_request(payload: Any, available: set[str]) -> tuple[dict[str, str] | None, str]:
+    """校验起运行请求。返回 (规范化参数, 错误信息)，二者必有其一为空。"""
+    if not isinstance(payload, dict):
+        return None, "请求体必须是 JSON 对象"
+
+    task_id = str(payload.get("task_id", "")).strip()
+    if task_id not in available:
+        return None, f"任务不存在：{task_id or '（空）'}"
+
+    backend = str(payload.get("backend", "direct")).strip() or "direct"
+    if backend not in BACKENDS:
+        return None, f"backend 只能是 {' / '.join(sorted(BACKENDS))}"
+
+    provider = str(payload.get("provider", "deepseek")).strip() or "deepseek"
+    if provider not in PROVIDERS:
+        return None, f"provider 只能是 {' / '.join(sorted(PROVIDERS))}"
+
+    model = str(payload.get("model", "")).strip()
+    if not model:
+        return None, "缺少 model"
+
+    return {"task_id": task_id, "backend": backend, "provider": provider, "model": model}, ""
+
+
+def summarize_run(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """把一次运行的审计事件聚合成页面要的形状。缺什么就留空，不猜。"""
+    summary: dict[str, Any] = {
+        "run_id": "",
+        "task_id": "",
+        "model": "",
+        "outcome": "",
+        "reason": "",
+        "tokens": None,
+        "calls": None,
+        "duration_ms": None,
+        "gates": [],
+        "events": len(events),
+    }
+    for event in events:
+        kind = event.get("event")
+        summary["run_id"] = summary["run_id"] or str(event.get("run_id", ""))
+        if kind == "run_start":
+            summary["task_id"] = event.get("task_id") or summary["task_id"]
+            summary["model"] = event.get("model") or summary["model"]
+        elif kind == "gate_report":
+            report = event.get("report") or {}
+            summary["gates"] = [
+                {"name": item.get("name"), "ok": item.get("ok"), "detail": item.get("detail")}
+                for item in report.get("results", [])
+            ]
+        elif kind == "run_end":
+            summary["outcome"] = event.get("outcome") or summary["outcome"]
+            summary["reason"] = event.get("reason") or summary["reason"]
+            summary["tokens"] = event.get("tokens", summary["tokens"])
+            summary["calls"] = event.get("calls", summary["calls"])
+            summary["duration_ms"] = event.get("duration_ms", summary["duration_ms"])
+    return summary
+
+
+def load_run(run_id: str, audit: Path = AUDIT) -> dict[str, Any] | None:
+    """按 run_id 取出一次运行的摘要；找不到返回 None。"""
+    if not audit.is_file() or not run_id:
+        return None
+    events = []
+    for line in audit.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or run_id not in line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("run_id") == run_id:
+            events.append(event)
+    return summarize_run(events) if events else None
+
+
+def capabilities_present(provider: str, model: str, runs_dir: Path = RUNS) -> bool:
+    return (runs_dir / f"capabilities.{provider}.{model}.json").is_file()
+
+
+# ------------------------------------------------------------------ 作业
+
+
+@dataclass
+class Job:
+    job_id: str
+    task_id: str
+    backend: str
+    provider: str
+    model: str
+    status: str = "running"
+    returncode: int | None = None
+    run_id: str | None = None
+    started_at: str = ""
+    finished_at: str = ""
+    output: deque[str] = field(default_factory=lambda: deque(maxlen=80))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "job_id": self.job_id,
+            "task_id": self.task_id,
+            "backend": self.backend,
+            "provider": self.provider,
+            "model": self.model,
+            "status": self.status,
+            "returncode": self.returncode,
+            "run_id": self.run_id,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "output_tail": list(self.output)[-30:],
+        }
+
+
+class Workbench:
+    """一次只跑一个作业；状态在进程内存里，重启即清空。"""
+
+    def __init__(self, root: Path = ROOT, audit: Path = AUDIT) -> None:
+        self.root = root
+        self.audit = audit
+        self.jobs: dict[str, Job] = {}
+        self._lock = threading.Lock()
+        self._active: str | None = None
+
+    # -- 对外 ------------------------------------------------------
+    def start(self, params: dict[str, str]) -> tuple[Job | None, str]:
+        work = self.root / ".work" / "tasks" / params["task_id"] / "contract.yaml"
+        if not work.is_file():
+            return None, (
+                f"任务 {params['task_id']} 的工作区未准备：请先运行 "
+                f"python scripts/prepare_task.py --task tasks/{params['task_id']}"
+            )
+        if not capabilities_present(params["provider"], params["model"], self.root / "runs"):
+            return None, (
+                f"缺少能力表 capabilities.{params['provider']}.{params['model']}.json：请先运行 "
+                f"python scripts/test_connection.py --provider {params['provider']} "
+                f"--models {params['model']}"
+            )
+
+        with self._lock:
+            if self._active is not None:
+                running = self.jobs[self._active]
+                return None, f"已有运行在进行（{running.job_id} / {running.task_id}），请等它结束"
+
+            job_id = f"job-{int(time.time() * 1000)}"
+            job = Job(
+                job_id=job_id,
+                task_id=params["task_id"],
+                backend=params["backend"],
+                provider=params["provider"],
+                model=params["model"],
+                started_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+            )
+            self.jobs[job_id] = job
+            self._active = job_id
+            threading.Thread(target=self._run, args=(job,), daemon=True).start()
+            return job, ""
+
+    def job(self, job_id: str) -> dict[str, Any] | None:
+        job = self.jobs.get(job_id)
+        return job.to_dict() if job else None
+
+    # -- 内部 ------------------------------------------------------
+    def _run(self, job: Job) -> None:
+        command = [
+            sys.executable,
+            str(self.root / BACKENDS[job.backend]),
+            "--task",
+            f"tasks/{job.task_id}",
+            "--no-prepare",
+            "--provider",
+            job.provider,
+            "--model",
+            job.model,
+        ]
+        try:
+            proc = subprocess.Popen(
+                command,
+                cwd=str(self.root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+        except OSError as exc:
+            job.status = "failed"
+            job.output.append(f"启动失败：{exc}")
+            job.finished_at = time.strftime("%Y-%m-%dT%H:%M:%S")
+            self._release(job)
+            return
+
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            text = line.rstrip()
+            job.output.append(text)
+            match = RUN_ID_RE.search(text)
+            if match and not job.run_id:
+                job.run_id = match.group(1)
+        proc.wait()
+        job.returncode = proc.returncode
+        job.status = "done" if proc.returncode == 0 else "failed"
+        job.finished_at = time.strftime("%Y-%m-%dT%H:%M:%S")
+        if not job.run_id:
+            job.run_id = self._latest_run_id(job.started_at)
+        self._release(job)
+
+    def _latest_run_id(self, since: str) -> str | None:
+        """输出里没抓到 run_id 时，从审计里按时间兜底找一次。"""
+        if not self.audit.is_file():
+            return None
+        newest = None
+        for line in self.audit.read_text(encoding="utf-8").splitlines():
+            if "run_start" not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ts = str(event.get("ts", ""))[:19].replace("T", " ")
+            if ts >= since:
+                newest = event.get("run_id") or newest
+        return newest
+
+    def _release(self, job: Job) -> None:
+        with self._lock:
+            if self._active == job.job_id:
+                self._active = None
+
+
+# ------------------------------------------------------------------ HTTP
+
+
+class Handler(SimpleHTTPRequestHandler):
+    workbench: Workbench
+
+    def log_message(self, fmt: str, *args: object) -> None:  # noqa: D102 - 安静
+        if "/api/" in self.path:
+            super().log_message(fmt, *args)
+
+    # -- 工具 ------------------------------------------------------
+    def send_json(self, payload: Any, code: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self) -> Any:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return None
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None
+
+    # -- 路由 ------------------------------------------------------
+    def do_GET(self) -> None:  # noqa: N802 - 标准库约定
+        path = self.path.split("?")[0]
+        if path == "/api/health":
+            self.send_json({"ok": True, "time": time.strftime("%Y-%m-%dT%H:%M:%S")})
+            return
+        if path == "/api/tasks":
+            self.send_json({"tasks": list_tasks(self.workbench.root / "tasks")})
+            return
+        if path.startswith("/api/jobs/"):
+            job = self.workbench.job(path.removeprefix("/api/jobs/"))
+            self.send_json(job, 200) if job else self.send_json({"error": "作业不存在"}, 404)
+            return
+        if path.startswith("/api/runs/"):
+            run = load_run(path.removeprefix("/api/runs/"), self.workbench.audit)
+            self.send_json(run, 200) if run else self.send_json({"error": "运行不存在"}, 404)
+            return
+        if path.startswith("/api/"):
+            self.send_json({"error": "未知接口"}, 404)
+            return
+        super().do_GET()
+
+    def do_POST(self) -> None:  # noqa: N802 - 标准库约定
+        path = self.path.split("?")[0]
+        if path != "/api/runs":
+            self.send_json({"error": "未知接口"}, 404)
+            return
+        available = {item["id"] for item in list_tasks(self.workbench.root / "tasks")}
+        params, error = validate_request(self.read_json(), available)
+        if params is None:
+            self.send_json({"error": error}, 400)
+            return
+        job, error = self.workbench.start(params)
+        if job is None:
+            self.send_json({"error": error}, 409)
+            return
+        self.send_json({"job_id": job.job_id, "status": job.status}, 202)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="本地工作台服务（演示用）")
+    parser.add_argument("--port", type=int, default=8100)
+    parser.add_argument("--no-open", action="store_true")
+    args = parser.parse_args()
+
+    Handler.workbench = Workbench()
+    Handler.extensions_map[".js"] = "text/javascript"
+    handler = functools.partial(Handler, directory=str(ROOT))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
+
+    url = f"http://127.0.0.1:{args.port}/web/"
+    print(f"工作台跑在 {url}")
+    print("接口：GET /api/health · GET /api/tasks · POST /api/runs · GET /api/jobs/<id> · GET /api/runs/<id>")
+    if not args.no_open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

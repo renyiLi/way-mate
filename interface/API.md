@@ -154,20 +154,54 @@ doD:
 loop: {repair_rounds: 3, stop_on: all_green, on_exhausted: escalate_to_human}
 ```
 
-## 6. 计划中的 HTTP 接口（**尚未实现**）
+## 6. 本地接口服务（**演示实现，不在论文范围**）
 
-状态全部为 `计划中`。字段可能变，前端只能按"预留"处理，不能当已实现。
+`python scripts/workbench_server.py --port 8100` 起一个本机服务，同时提供页面与接口：
 
-| 方法 | 路径 | 用途 |
+- 页面：`http://127.0.0.1:8100/web/`（与静态版相同，无跨域问题）
+- 只绑 `127.0.0.1`；只调用白名单入口脚本；**同一时刻只允许一个运行**
+
+| 方法 | 路径 | 返回 | 状态 |
+|---|---|---|---|
+| GET | `/api/health` | `{"ok": true, "time": "..."}` | 已实现 |
+| GET | `/api/tasks` | `{"tasks": [{id, title, tier, measured, target_test, repo}]}` | 已实现 |
+| POST | `/api/runs` | `202 {"job_id", "status"}` | 已实现 |
+| GET | `/api/jobs/{job_id}` | 作业状态 + `output_tail`（末 30 行）+ `run_id` | 已实现 |
+| GET | `/api/runs/{run_id}` | §2 的交付结果 + §1 的闸门（从审计聚合） | 已实现 |
+
+`POST /api/runs` 请求体：
+
+```json
+{ "task_id": "tabulate-366", "backend": "direct", "provider": "deepseek", "model": "deepseek-chat" }
+```
+
+`backend` 取 `direct` / `runtime`（默认 `direct`）；`provider` 取 `deepseek` / `ark`（默认 `deepseek`）。
+`task_id` 必须在 `tasks/` 下存在，`model` 必须有能力表，否则返回 400 并说明要先跑哪条命令。
+
+`GET /api/jobs/{job_id}` 关键字段：
+
+```json
+{
+  "job_id": "job-1795931958246",
+  "status": "running|done|failed",
+  "run_id": "20261129T135918-423ce4",
+  "returncode": 0,
+  "started_at": "2026-11-29T13:59:18",
+  "finished_at": "2026-11-29T13:59:21",
+  "output_tail": ["  [PASS] tests  全部通过；通过 1", "  => 全绿（可交付）"]
+}
+```
+
+错误口径：
+
+| 情况 | 状态码 | 响应 |
 |---|---|---|
-| GET | `/api/tasks` | 任务列表（读 `tasks/*/task.json` 汇总） |
-| GET | `/api/tasks/{id}` | 任务详情（task.json + contract.yaml） |
-| POST | `/api/runs` | 起一次交付 `{task_id, provider, model, backend, budget}` |
-| GET | `/api/runs/{run_id}` | 运行详情（§2 + §3 + §4 合并） |
-| GET | `/api/runs` | 运行历史（从 audit.jsonl 聚合） |
-| GET | `/api/runs/{run_id}/stream` | 运行中的事件流（SSE） |
+| 任务不存在 / backend 或 provider 非法 / 缺 model | 400 | `{"error": "..."}` |
+| 工作区未准备 / 缺能力表 / 已有运行在进行 | 409 | `{"error": "..."}` |
+| 未知接口 | 404 | `{"error": "未知接口"}` |
 
-起服务这件事本身还没做。前端若现在就要联调，只能读文件，或者由后端临时提供静态 JSON。
+**边界**：这个服务是演示层，不属于论文的实验范围；论文里的“不提供 HTTP 服务”指的是
+`src/dbw` 判定内核。前端接入它不改变论文任何结论。
 
 ## 7. 前端可以依赖的稳定性承诺
 
