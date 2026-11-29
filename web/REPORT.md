@@ -27,7 +27,7 @@
 | `assets/print.css` | 108 | A4 打印（`media="print"`，可 `?print=1` 预览） |
 | `assets/app.js` | 1565 | 渲染 + hash 路由 + 快捷键 + CSV |
 | `build-data.py` | 536 | 构建期数据：读 `tasks/`、`runs/` → `data/site.{json,js}` |
-| `check.mjs` | 534 | 回归：自起静态服务 + headless Chrome，15 条断言 |
+| `check.mjs` | 600+ | 回归：自起静态服务 + headless Chrome，17 条断言 |
 | `tools/serve_web.py` | 68 | 本地预览服务器（标准库） |
 | `data/site.json` | — | 1.4 MB 数据快照（人看 / 工具用 / 论文取数） |
 | `data/site.js` | — | 同数据包成 `window.__DBW_DATA__`，`file://` 也能读 |
@@ -96,12 +96,12 @@ runs/patches/*.json    ─┘
 
 ## 7. 质量与验证
 
-`node web/check.mjs` —— 零依赖，自起静态服务 + headless Chrome（CDP），**15 条**：
+`node web/check.mjs` —— 零依赖，自起静态服务 + headless Chrome（CDP），**17 条**：
 
 ```
 概览数字 / 任务详情与时间轴 / 运行列表筛选与搜索 / 键盘 / 运行详情闸门与时间线 /
 运行对比 / CSV 导出 / 补丁可读 / 数据构建（新字段 + 降级补丁）/ 预算余量 /
-预算超限转朱砂 / 发起页命令 / 缺失补丁不崩 / 打印媒体 / 无未捕获异常
+预算超限转朱砂 / 发起页命令 / 接口轮询与 409 / 缺失补丁不崩 / 打印媒体 / 无未捕获异常
 ```
 
 其中两条不是"看页面"：
@@ -144,7 +144,7 @@ runs/patches/*.json    ─┘
 ```bash
 python web/build-data.py          # 生成/更新数据（读 tasks/ 与 runs/）
 python web/tools/serve_web.py     # 本地预览（或直接双击 web/index.html）
-node web/check.mjs                # 回归，15 条
+node web/check.mjs                # 回归，17 条
 ```
 
 改了 `tasks/`、跑过新的 `runs/` 之后，重跑一次 `build-data.py` 再刷新页面。

@@ -45,7 +45,8 @@ CHROME_PATH=/path/to/chrome node web/check.mjs
 
 覆盖：概览数字、任务详情与时间轴、运行列表筛选与搜索、键盘（`/`、`↑↓`、`End`）、
 运行详情闸门与时间线、运行对比、CSV 导出、补丁可读、**数据构建（新字段 + 降级补丁）**、
-**预算余量**、**发起页命令**、**预算超限转朱砂**、缺失补丁文件不崩、打印媒体、未捕获异常。
+**预算余量**、**发起页命令**、**接口模式（轮询 + 运行中禁用）**、**接口 409 原文显示**、
+**预算超限转朱砂**、缺失补丁文件不崩、打印媒体、未捕获异常。
 
 「数据构建」这条不是跑浏览器：它在临时目录里造一份最小 `tasks/` + `audit.jsonl`（含
 `duration_ms`、`tokens`、`calls`，以及一条 `patch_path` 指向不存在文件的 run），
@@ -104,6 +105,32 @@ outcome, tokens, calls, duration_ms, all_green, tests, lint, api, diff
 - 模型清单来自 `runs/capabilities.*.json`，同一模型多份探测文件按 `tested_at` 去重
 - 下面附「建任务」命令（`prepare_task.py`）与**能力矩阵**（tools / schema / json / seed / 上下文）
 - schema 缺失的端点会标出来——后端会降级到 `json_object`，并在审计里记 `degraded`
+
+## 接口模式（在线发起）
+
+页面启动时先探 `GET /api/health`（1.5 s 超时）：
+
+- 探到 → 顶栏显示「接口在线 · 可发起运行」，「发起」页从"复制命令"切成"点按钮运行"
+- 探不到 → 保持只读快照模式，命令构建器照旧（答辩机器可能没有服务）
+
+在线流程：
+
+```
+POST /api/runs            → 202 {job_id}
+GET  /api/jobs/{job_id}   → 每秒轮询，output_tail 里的 [PASS]/[FAIL] 逐项点亮闸门
+GET  /api/runs/{run_id}   → status 不再是 running 时取结构化 gates，替换轮询结果
+```
+
+约定：
+
+- 运行中按钮 `disabled` + 「运行中…」；不排队、不重试（后端同一时刻只允许一个运行）
+- 400 / 409 把后端的 `error` 文案**原样**显示，不自己编提示
+- 跑完的新运行只在内存里并进 `DATA.runs`，可以直接点进详情；要写进快照仍需
+  `python web/build-data.py`
+- 协议运行（`run_protocol`）不在接口范围内，在线模式下「协议」按钮禁用，仍走命令行
+
+启动服务：`python scripts/workbench_server.py --port 8100`，打开 `http://127.0.0.1:8100/web/`
+（页面与接口同源，无跨域）。
 
 ## 预算余量
 

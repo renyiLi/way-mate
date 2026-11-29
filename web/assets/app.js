@@ -9,6 +9,7 @@
   const DATA = window.__DBW_DATA__ || null;
   const GATES = ["tests", "lint", "api", "diff"];
   const HOME_ROWS = 8;
+  const API = { live: false, probing: true };
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const OUTCOME = {
@@ -20,7 +21,25 @@
   };
 
   const $ = (selector, root) => (root || document).querySelector(selector);
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /* 接口探测：探不到就保持只读快照模式（答辩机器上可能没有服务） */
+  async function probeApi() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const response = await fetch("/api/health", { signal: controller.signal, cache: "no-store" });
+      if (!response.ok) return false;
+      const payload = await response.json();
+      return Boolean(payload && payload.ok);
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   function esc(value) {
     return String(value === null || value === undefined ? "" : value).replace(
@@ -967,7 +986,9 @@
       budgetSection(run) +
       patchSection(run) +
       '<h3 class="sub-title">事件时间线 <span class="count">' + run.timeline.length + "</span></h3>" +
-      '<ol class="timeline">' + run.timeline.map(timelineItem).join("") + "</ol>" +
+      (run.timeline.length
+        ? '<ol class="timeline">' + run.timeline.map(timelineItem).join("") + "</ol>"
+        : '<p class="runs-note">这次运行来自接口，事件时间线不在返回里；把它写进快照（<span class="mono">python web/build-data.py</span>）后才会出现完整时间线。</p>') +
       '<p class="runs-note">数据源 runs/audit.jsonl · 只展示事件元数据，不含模型原文。</p>' +
       "</div></div></section>"
     );
@@ -1188,6 +1209,11 @@
     const taskOptions =
       '<option value="">（不指定，用 fixture 示例）</option>' +
       DATA.tasks.map((task) => '<option value="' + esc(task.id) + '">' + esc(task.id) + "</option>").join("");
+    const gateRow = (name) =>
+      '<div class="gate-line" data-state="idle" data-gate="' + name + '">' +
+      '<span class="lamp" aria-hidden="true"></span>' +
+      '<span class="check-name">' + name + "</span>" +
+      '<span class="gate-line-value">等待</span></div>';
 
     return (
       '<section class="band">' +
@@ -1195,7 +1221,7 @@
       '<p class="clause"><span>launch</span>发起</p>' +
       '<div class="band-body">' +
       "<h2>发起一次交付</h2>" +
-      '<p class="lead">这一页没有服务端：填完选项得到一条命令，粘到终端执行。跑完再 <span class="mono">python web/build-data.py</span>，运行记录就会出现在这里。</p>' +
+      '<p class="lead" id="launch-lead">这一页没有服务端：填完选项得到一条命令，粘到终端执行。跑完再 <span class="mono">python web/build-data.py</span>，运行记录就会出现在这里。</p>' +
 
       '<div class="launch">' +
       '<div class="field"><label for="launch-task">任务</label><select id="launch-task">' + taskOptions + "</select></div>" +
@@ -1221,11 +1247,26 @@
       '<label class="check-inline"><input type="checkbox" id="launch-strip"> 摘掉 exact（对照组，制造确定性失败）</label></div>' +
       "</div>" +
 
+      '<div class="launch-live" id="launch-live" hidden>' +
+      '<div class="live-actions">' +
+      '<button class="btn btn-ink" id="launch-run" type="button">运行</button>' +
+      '<span class="live-status" id="launch-status">就绪</span>' +
+      "</div>" +
+      '<p class="api-error" id="launch-error" role="alert" hidden></p>' +
+      '<div class="gate-lines" id="launch-gates" hidden>' +
+      ["tests", "lint", "api", "diff"].map(gateRow).join("") +
+      "</div>" +
+      '<pre class="output-tail" id="launch-output" hidden></pre>' +
+      '<p class="runs-note" id="launch-result" hidden></p>' +
+      "</div>" +
+
+      '<div id="launch-cmd-wrap">' +
       '<div class="cmd-box">' +
       '<pre id="launch-cmd"><code></code></pre>' +
       '<button class="btn btn-ghost btn-small" id="launch-copy" type="button">复制</button>' +
       "</div>" +
       '<p class="runs-note" id="launch-hint">命令里的 <span class="mono">--task</span> 指向 tasks/ 下的配方；fixture 示例不带这个参数。</p>' +
+      "</div>" +
 
       '<h3 class="sub-title">建任务</h3>' +
       '<p class="lead">任务由配方准备：克隆仓库、切基线、应用测试补丁、校验红态。</p>' +
@@ -1328,6 +1369,273 @@
     }
 
     refresh();
+
+    /* 接口在线时切成「点按钮运行」；离线保持命令模式 */
+    if (API.live) {
+      const cmdWrap = $("#launch-cmd-wrap");
+      if (cmdWrap) cmdWrap.hidden = true;
+      const live = $("#launch-live");
+      if (live) live.hidden = false;
+      const lead = $("#launch-lead");
+      if (lead) {
+        lead.innerHTML =
+          '接口在线：选任务、后端、模型，点「运行」。页面每秒轮询作业状态，结束后自动取结构化闸门。' +
+          '同一时刻只允许一个运行——运行中按钮会禁用。';
+      }
+      const protoBtn = document.querySelector('.seg-inline [data-mode="protocol"]');
+      if (protoBtn) {
+        protoBtn.disabled = true;
+        protoBtn.title = "接口只提供 direct / runtime；协议运行仍走命令行";
+      }
+      const taskSelect = $("#launch-task");
+      if (taskSelect && !taskSelect.value && DATA.tasks.length) taskSelect.value = DATA.tasks[0].id;
+      mountLiveRun();
+    }
+  }
+
+  /* ---------------- 发起页：接口在线时的运行与轮询 ---------------- */
+
+  function mountLiveRun() {
+    const button = $("#launch-run");
+    const status = $("#launch-status");
+    const errorBox = $("#launch-error");
+    const gates = $("#launch-gates");
+    const output = $("#launch-output");
+    const result = $("#launch-result");
+    if (!button) return;
+
+    let busy = false;
+    let timer = null;
+
+    document.querySelectorAll("#launch-gates .gate-line").forEach((node) => {
+      if (!node.querySelector(".gate-line-detail")) {
+        const detail = document.createElement("p");
+        detail.className = "gate-line-detail";
+        node.appendChild(detail);
+      }
+    });
+    const gateNodes = () => Array.from(document.querySelectorAll("#launch-gates .gate-line"));
+
+    const setStatus = (text) => {
+      if (status) status.textContent = text;
+    };
+    const showError = (text) => {
+      if (!errorBox) return;
+      errorBox.textContent = String(text || "未知错误");
+      errorBox.hidden = false;
+    };
+    const clearError = () => {
+      if (errorBox) {
+        errorBox.hidden = true;
+        errorBox.textContent = "";
+      }
+    };
+    const setBusy = (on) => {
+      busy = on;
+      button.disabled = on;
+      button.textContent = on ? "运行中…" : "运行";
+    };
+    const resetGates = () => {
+      gateNodes().forEach((node) => {
+        node.dataset.state = "idle";
+        node.querySelector(".gate-line-value").textContent = "等待";
+        const detail = node.querySelector(".gate-line-detail");
+        if (detail) detail.textContent = "";
+      });
+      if (gates) gates.hidden = true;
+    };
+
+    const readParams = () => {
+      const active = document.querySelector(".seg-inline .seg-btn.is-on");
+      const mode = active ? active.dataset.mode : "single";
+      const modelValue = ($("#launch-model") || {}).value || "";
+      const parts = modelValue.split("/");
+      return {
+        backend: mode === "runtime" ? "runtime" : "direct",
+        task_id: ($("#launch-task") || {}).value || "",
+        provider: parts[0] || "",
+        model: parts.slice(1).join("/")
+      };
+    };
+
+    const renderTail = (lines) => {
+      if (output) {
+        output.hidden = false;
+        output.textContent = lines.join("\n");
+        output.scrollTop = output.scrollHeight;
+      }
+      const seen = {};
+      lines.forEach((line) => {
+        const match = /\[(PASS|FAIL)\]\s+(\w+)/.exec(line);
+        if (match) seen[match[2]] = match[1] === "PASS";
+      });
+      gateNodes().forEach((node) => {
+        const name = node.dataset.gate;
+        if (!(name in seen)) return;
+        node.dataset.state = seen[name] ? "pass" : "fail";
+        node.querySelector(".gate-line-value").textContent = seen[name] ? "PASS" : "FAIL";
+      });
+    };
+
+    const renderGates = (items) => {
+      if (!gates) return;
+      gates.hidden = false;
+      const byName = {};
+      (items || []).forEach((item) => {
+        byName[item.name] = item;
+      });
+      gateNodes().forEach((node) => {
+        const item = byName[node.dataset.gate];
+        const detail = node.querySelector(".gate-line-detail");
+        if (!item) {
+          node.dataset.state = "idle";
+          node.querySelector(".gate-line-value").textContent = "—";
+          if (detail) detail.textContent = "";
+          return;
+        }
+        node.dataset.state = item.ok ? "pass" : "fail";
+        node.querySelector(".gate-line-value").textContent = item.ok ? "通过" : "未通过";
+        if (detail) detail.textContent = item.detail || "";
+      });
+    };
+
+    const mergeRun = (payload) => {
+      const results = (payload.gates || []).map((item) => ({
+        name: item.name,
+        ok: Boolean(item.ok),
+        detail: item.detail || "",
+        metrics: {}
+      }));
+      const run = {
+        run_id: payload.run_id,
+        task_id: payload.task_id || "",
+        started_at: null,
+        ended_at: null,
+        duration_ms: typeof payload.duration_ms === "number" ? payload.duration_ms : null,
+        interface: "server",
+        protocol: null,
+        backend: null,
+        provider: null,
+        model: payload.model || "",
+        seats: null,
+        outcome: payload.outcome || null,
+        rounds: null,
+        calls: typeof payload.calls === "number" ? payload.calls : null,
+        tokens: typeof payload.tokens === "number" ? payload.tokens : null,
+        budget: null,
+        gate_attempts: results.length ? 1 : 0,
+        gate_signature: null,
+        gate: results.length ? { all_green: results.every((item) => item.ok), results } : null,
+        events: payload.events || 0,
+        patch: null,
+        timeline: [],
+        live: true
+      };
+      DATA.runs = [run].concat(DATA.runs.filter((item) => item.run_id !== run.run_id));
+      return run;
+    };
+
+    const finish = async (job) => {
+      const runId = job.run_id;
+      if (!runId) {
+        setStatus("结束，但没有拿到 run_id");
+        return;
+      }
+      setStatus("取结构化闸门…");
+      try {
+        const res = await fetch("/api/runs/" + encodeURIComponent(runId), { cache: "no-store" });
+        const payload = await res.json();
+        if (!res.ok) {
+          showError(payload.error || "读取运行详情失败：HTTP " + res.status);
+          return;
+        }
+        renderGates(payload.gates || []);
+        const run = mergeRun(payload);
+        if (result) {
+          result.hidden = false;
+          result.innerHTML =
+            "这次运行的结果：" + esc(outcomeMeta(payload.outcome).label) +
+            " · token " + fmtNum(payload.tokens) +
+            " · 耗时 " + esc(fmtDuration(payload.duration_ms)) +
+            ' · <a href="#/runs/' + encodeURIComponent(run.run_id) + '">查看这次运行</a>' +
+            "（页面上的数据是构建期快照；要把它写进快照，跑一次 <span class=\"mono\">python web/build-data.py</span>）";
+        }
+        setStatus(job.status === "done" ? "完成" : "失败（returncode " + job.returncode + "）");
+      } catch (error) {
+        showError("读取运行详情失败：" + error.message);
+      }
+    };
+
+    const poll = (jobId) => {
+      if (timer) clearInterval(timer);
+      timer = setInterval(async () => {
+        let job;
+        try {
+          const res = await fetch("/api/jobs/" + encodeURIComponent(jobId), { cache: "no-store" });
+          job = await res.json();
+          if (!res.ok) throw new Error(job.error || "HTTP " + res.status);
+        } catch (error) {
+          clearInterval(timer);
+          timer = null;
+          showError("轮询失败：" + error.message);
+          setBusy(false);
+          setStatus("中断");
+          return;
+        }
+        renderTail(Array.isArray(job.output_tail) ? job.output_tail : []);
+        if (job.status === "running") return;
+        clearInterval(timer);
+        timer = null;
+        await finish(job);
+        setBusy(false);
+      }, 1000);
+    };
+
+    button.addEventListener("click", async () => {
+      if (busy) return;
+      const params = readParams();
+      if (!params.task_id) {
+        showError("请先选一个任务：fixture 示例只在命令行模式可用。");
+        return;
+      }
+      clearError();
+      resetGates();
+      if (output) {
+        output.hidden = true;
+        output.textContent = "";
+      }
+      if (result) {
+        result.hidden = true;
+        result.innerHTML = "";
+      }
+      setBusy(true);
+      setStatus("提交中…");
+
+      let res;
+      let payload;
+      try {
+        res = await fetch("/api/runs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(params)
+        });
+        payload = await res.json().catch(() => ({}));
+      } catch (error) {
+        showError("请求失败：" + error.message);
+        setBusy(false);
+        setStatus("就绪");
+        return;
+      }
+      if (!res.ok) {
+        /* 400 / 409：把后端写好的话原样显示，不自己编 */
+        showError(payload.error || "HTTP " + res.status);
+        setBusy(false);
+        setStatus(res.status === 409 ? "已有运行在进行" : "参数有误");
+        return;
+      }
+      setStatus("运行中…");
+      poll(payload.job_id);
+    });
   }
 
   /* ---------------- 路由 ---------------- */
@@ -1490,6 +1798,15 @@
 
   renderHome();
   initBoard();
+
+  probeApi().then((ok) => {
+    API.live = ok;
+    API.probing = false;
+    const conn = $("#conn");
+    if (conn) conn.textContent = ok ? "接口在线 · 可发起运行" : "只读 · 构建期快照";
+    document.documentElement.dataset.api = ok ? "live" : "static";
+    if (parseRoute().name === "launch") render();
+  });
 
   /* 打印预览：?print=1 时把 print.css 当普通样式加载，用屏幕看纸上效果 */
   const printLink = document.querySelector('link[media="print"]');

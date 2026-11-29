@@ -22,6 +22,61 @@ import { fileURLToPath } from "node:url";
 const WEB = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(WEB, "..");
 
+/* 接口 mock：默认关闭，只有「接口模式」用例打开它；其余用例仍跑静态快照 */
+const mock = { health: false, busy: false, polls: 0 };
+const wait = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms));
+
+function sendJson(res, code, payload) {
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(payload));
+}
+
+function handleApi(req, res, url) {
+  if (url.pathname === "/api/health") {
+    if (!mock.health) return sendJson(res, 404, { error: "未知接口" });
+    return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
+  }
+  if (url.pathname === "/api/runs" && req.method === "POST") {
+    if (mock.busy) return sendJson(res, 409, { error: "已有运行在进行：job-mock-busy，等它结束再试" });
+    mock.polls = 0;
+    return sendJson(res, 202, { job_id: "job-mock-1", status: "running" });
+  }
+  if (url.pathname === "/api/jobs/job-mock-1") {
+    mock.polls += 1;
+    const running = mock.polls < 3;
+    const tail = ["  [PASS] tests  全部通过；通过 1", "  [PASS] lint  新增 0"];
+    if (!running) {
+      tail.push("  [PASS] api  契约未冻结接口", "  [PASS] diff  改动 1 个文件 / 2 行", "  => 全绿（可交付）");
+    }
+    return sendJson(res, 200, {
+      job_id: "job-mock-1",
+      status: running ? "running" : "done",
+      run_id: "20261129T000000-mock01",
+      returncode: running ? null : 0,
+      output_tail: tail
+    });
+  }
+  if (url.pathname === "/api/runs/20261129T000000-mock01") {
+    return sendJson(res, 200, {
+      run_id: "20261129T000000-mock01",
+      task_id: "tabulate-366",
+      model: "deepseek-chat",
+      outcome: "accepted",
+      tokens: 1234,
+      calls: 1,
+      duration_ms: 2000,
+      events: 5,
+      gates: [
+        { name: "tests", ok: true, detail: "全部通过；通过 1" },
+        { name: "lint", ok: true, detail: "新增 0" },
+        { name: "api", ok: true, detail: "契约未冻结接口" },
+        { name: "diff", ok: true, detail: "改动 1 个文件 / 2 行" }
+      ]
+    });
+  }
+  return sendJson(res, 404, { error: "未知接口" });
+}
+
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -63,6 +118,10 @@ async function startServer() {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     try {
+      if (url.pathname.startsWith("/api/")) {
+        handleApi(req, res, url);
+        return;
+      }
       if (url.pathname === "/web/__fixture") {
         const html = await buildFixture(url.searchParams.get("case") || "missing-patch");
         res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-store" });
@@ -465,6 +524,65 @@ async function main() {
           protocol.seats === 3 &&
           protocol.hidden === false;
         return ok ? [true, "single + protocol 命令正确"] : [false, JSON.stringify({ single, protocol })];
+      }],
+
+      ["接口模式：运行中禁用按钮", async () => {
+        mock.health = true;
+        mock.busy = false;
+        await navigate(`${base}?api=1#/launch`, 1600);
+        const ready = await evaluate(`(() => {
+          const live = document.querySelector('#launch-live');
+          return Boolean(document.querySelector('#launch-run')) && live && !live.hidden;
+        })()`);
+        if (!ready) {
+          mock.health = false;
+          return [false, "没有进入接口模式（按钮或面板缺失）"];
+        }
+        await evaluate(`document.querySelector('#launch-run').click(); 1`);
+        await wait(300);
+        const during = await evaluate(`(() => {
+          const button = document.querySelector('#launch-run');
+          return { disabled: button.disabled, text: button.textContent.trim() };
+        })()`);
+        await wait(1200);
+        const stillRunning = await evaluate(`document.querySelector('#launch-run').disabled`);
+        for (let i = 0; i < 20; i += 1) {
+          if (!(await evaluate(`document.querySelector('#launch-run').disabled`))) break;
+          await wait(300);
+        }
+        const after = await evaluate(`(() => ({
+          disabled: document.querySelector('#launch-run').disabled,
+          pass: document.querySelectorAll('#launch-gates .gate-line[data-state="pass"]').length,
+          result: document.querySelector('#launch-result').textContent.trim().slice(0, 40)
+        }))()`);
+        mock.health = false;
+        return during.disabled && during.text.includes("运行中") && stillRunning && !after.disabled && after.pass === 4
+          ? [true, `禁用中 → 结束后恢复，闸门 ${after.pass}/4`]
+          : [false, JSON.stringify({ during, stillRunning, after })];
+      }],
+
+      ["接口 409：原文显示且不抛异常", async () => {
+        mock.health = true;
+        mock.busy = true;
+        await navigate(`${base}?api=2#/launch`, 1600);
+        const exists = await evaluate(`Boolean(document.querySelector('#launch-run'))`);
+        if (!exists) {
+          mock.busy = false;
+          mock.health = false;
+          return [false, "没有渲染运行按钮"];
+        }
+        await evaluate(`document.querySelector('#launch-run').click(); 1`);
+        await wait(700);
+        const value = await evaluate(`(() => {
+          const box = document.querySelector('#launch-error');
+          const button = document.querySelector('#launch-run');
+          return { hidden: box.hidden, text: box.textContent.trim(), disabled: button.disabled };
+        })()`);
+        mock.busy = false;
+        mock.health = false;
+        return !value.hidden && value.text.includes("已有运行在进行") && !value.disabled
+          ? [true, value.text.slice(0, 36)]
+          : [false, JSON.stringify(value)];
       }],
 
       ["预算超限转朱砂", async () => {
