@@ -1146,6 +1146,190 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  /* ---------------- 视图：发起运行 ---------------- */
+
+  function launchModels() {
+    return (DATA.capabilities || []).map((item) => item.provider + "/" + item.model);
+  }
+
+  function capabilityRows() {
+    const caps = DATA.capabilities || [];
+    if (!caps.length) return '<p class="empty">runs/ 下没有 capabilities.*.json，跑一次 test_connection.py 再来。</p>';
+    const mark = (ok) => (ok ? '<i class="cap-yes">✓</i>' : '<i class="cap-no">—</i>');
+    return (
+      '<div class="table-scroll"><table class="runs cap-table">' +
+      '<caption class="sr-only">供应商能力矩阵</caption>' +
+      '<thead><tr><th scope="col">端点</th><th scope="col">模型</th>' +
+      '<th scope="col" class="num">tools</th><th scope="col" class="num">schema</th>' +
+      '<th scope="col" class="num">json</th><th scope="col" class="num">seed</th>' +
+      '<th scope="col" class="num">上下文</th><th scope="col">探测</th></tr></thead><tbody>' +
+      caps
+        .map(
+          (item) =>
+            '<tr><td class="mono">' + esc(item.provider) + "</td>" +
+            '<td class="mono">' + esc(item.model) + "</td>" +
+            '<td class="num">' + mark(item.caps.tools) + "</td>" +
+            '<td class="num">' + mark(item.caps.json_schema) + "</td>" +
+            '<td class="num">' + mark(item.caps.json_object) + "</td>" +
+            '<td class="num">' + mark(item.caps.seed) + "</td>" +
+            '<td class="num mono">' + (item.caps.max_context ? fmtNum(item.caps.max_context) : "—") + "</td>" +
+            '<td class="mono muted">' + esc((item.tested_at || "").slice(0, 10)) + "</td></tr>"
+        )
+        .join("") +
+      "</tbody></table></div>" +
+      '<p class="runs-note">schema 缺失时后端会降级到 json_object，并在审计里记 degraded；固定 temperature 的模型也会登记降级。</p>'
+    );
+  }
+
+  function viewLaunch() {
+    const models = launchModels();
+    const modelOptions = models.map((item) => '<option value="' + esc(item) + '">' + esc(item) + "</option>").join("");
+    const seatOption = (label) => '<option value="">不设' + label + "</option>" + modelOptions;
+    const taskOptions =
+      '<option value="">（不指定，用 fixture 示例）</option>' +
+      DATA.tasks.map((task) => '<option value="' + esc(task.id) + '">' + esc(task.id) + "</option>").join("");
+
+    return (
+      '<section class="band">' +
+      '<div class="wrap band-grid">' +
+      '<p class="clause"><span>launch</span>发起</p>' +
+      '<div class="band-body">' +
+      "<h2>发起一次交付</h2>" +
+      '<p class="lead">这一页没有服务端：填完选项得到一条命令，粘到终端执行。跑完再 <span class="mono">python web/build-data.py</span>，运行记录就会出现在这里。</p>' +
+
+      '<div class="launch">' +
+      '<div class="field"><label for="launch-task">任务</label><select id="launch-task">' + taskOptions + "</select></div>" +
+      '<div class="field"><label>后端</label>' +
+      '<div class="seg seg-inline" role="tablist" aria-label="后端">' +
+      '<button class="seg-btn is-on" type="button" role="tab" aria-selected="true" data-mode="single">一次生成<em>run_once</em></button>' +
+      '<button class="seg-btn" type="button" role="tab" aria-selected="false" data-mode="runtime">多步循环<em>run_runtime</em></button>' +
+      '<button class="seg-btn" type="button" role="tab" aria-selected="false" data-mode="protocol">协议<em>run_protocol</em></button>' +
+      "</div></div>" +
+
+      '<div class="field" id="launch-single"><label>模型</label><select id="launch-model">' + modelOptions + "</select></div>" +
+
+      '<div class="launch-protocol" id="launch-protocol" hidden>' +
+      '<div class="field"><label>提案</label><select id="launch-proposer">' + modelOptions + "</select></div>" +
+      '<div class="field"><label>复核</label><select id="launch-reviewer">' + modelOptions + "</select></div>" +
+      '<div class="field"><label>裁决</label><select id="launch-arbiter">' + seatOption("裁决（2 人协议）") + "</select></div>" +
+      "</div>" +
+
+      '<div class="field" id="launch-budget-row"><label id="launch-budget-label">预算</label>' +
+      '<input id="launch-budget" type="number" min="1" step="1" value="8" inputmode="numeric"></div>' +
+
+      '<div class="field"><label>选项</label>' +
+      '<label class="check-inline"><input type="checkbox" id="launch-strip"> 摘掉 exact（对照组，制造确定性失败）</label></div>' +
+      "</div>" +
+
+      '<div class="cmd-box">' +
+      '<pre id="launch-cmd"><code></code></pre>' +
+      '<button class="btn btn-ghost btn-small" id="launch-copy" type="button">复制</button>' +
+      "</div>" +
+      '<p class="runs-note" id="launch-hint">命令里的 <span class="mono">--task</span> 指向 tasks/ 下的配方；fixture 示例不带这个参数。</p>' +
+
+      '<h3 class="sub-title">建任务</h3>' +
+      '<p class="lead">任务由配方准备：克隆仓库、切基线、应用测试补丁、校验红态。</p>' +
+      '<div class="cmd-box"><pre><code>python scripts/prepare_task.py --task tasks/' +
+      esc(DATA.tasks[0] ? DATA.tasks[0].id : "&lt;id&gt;") +
+      "</code></pre></div>" +
+
+      '<h3 class="sub-title">能力矩阵 <span class="count">' + (DATA.capabilities || []).length + "</span></h3>" +
+      capabilityRows() +
+      "</div></div></section>"
+    );
+  }
+
+  function mountLaunch() {
+    const root = $("#launch-protocol");
+    const single = $("#launch-single");
+    const budgetRow = $("#launch-budget-row");
+    const budgetLabel = $("#launch-budget-label");
+    const budget = $("#launch-budget");
+    const strip = $("#launch-strip");
+    const cmd = $("#launch-cmd code");
+    const copy = $("#launch-copy");
+    if (!cmd) return;
+
+    let mode = "single";
+    const model = () => ($("#launch-model") || {}).value || "";
+    const seat = (id) => ($(id) || {}).value || "";
+    const split = (value) => {
+      const parts = String(value || "").split("/");
+      return { provider: parts[0] || "", model: parts.slice(1).join("/") || "" };
+    };
+
+    const build = () => {
+      const task = ($("#launch-task") || {}).value || "";
+      const taskFlag = task ? " --task tasks/" + task : "";
+      const suffix = strip && strip.checked ? " --strip-exact" : "";
+      if (mode === "single") {
+        const picked = split(model());
+        return "python scripts/run_once.py" + taskFlag + " --provider " + picked.provider + " --model " + picked.model + suffix;
+      }
+      if (mode === "runtime") {
+        const picked = split(model());
+        return "python scripts/run_runtime.py" + taskFlag + " --provider " + picked.provider +
+          " --model " + picked.model + " --budget " + (budget.value || "8") + suffix;
+      }
+      const arbiter = seat("#launch-arbiter");
+      return (
+        "python scripts/run_protocol.py" + taskFlag +
+        " --proposer " + seat("#launch-proposer") +
+        " --reviewer " + seat("#launch-reviewer") +
+        (arbiter ? " --arbiter " + arbiter : "") +
+        " --rounds 2 --budget-tokens " + (Number(budget.value || 8) * 25000) + suffix
+      );
+    };
+
+    const refresh = () => {
+      const protocol = mode === "protocol";
+      if (root) root.hidden = !protocol;
+      if (single) single.hidden = protocol;
+      if (budgetRow) budgetRow.hidden = mode === "single";
+      if (budgetLabel) budgetLabel.textContent = protocol ? "token 预算" : "步数";
+      if (budget) budget.value = protocol ? "200000" : "8";
+      cmd.textContent = build();
+    };
+
+    document.querySelectorAll(".seg-inline .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".seg-inline .seg-btn").forEach((other) => {
+          const on = other === btn;
+          other.classList.toggle("is-on", on);
+          other.setAttribute("aria-selected", String(on));
+        });
+        mode = btn.dataset.mode;
+        refresh();
+      });
+    });
+
+    ["#launch-task", "#launch-model", "#launch-proposer", "#launch-reviewer", "#launch-arbiter", "#launch-budget", "#launch-strip"].forEach((id) => {
+      const node = $(id);
+      if (node) node.addEventListener("change", refresh);
+      if (node) node.addEventListener("input", refresh);
+    });
+
+    if (copy) {
+      copy.addEventListener("click", async () => {
+        const text = cmd.textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          copy.textContent = "已复制";
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(cmd);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          copy.textContent = "已选中，Ctrl+C";
+        }
+        setTimeout(() => { copy.textContent = "复制"; }, 1800);
+      });
+    }
+
+    refresh();
+  }
+
   /* ---------------- 路由 ---------------- */
 
   function parseRoute() {
@@ -1156,6 +1340,7 @@
     const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
     if (!parts.length) return { name: "home", params };
     if (parts[0] === "tasks") return parts[1] ? { name: "task", id: parts[1], params } : { name: "tasks", params };
+    if (parts[0] === "launch") return { name: "launch", params };
     if (parts[0] === "runs") {
       if (parts[1] === "compare") return { name: "compare", params };
       return parts[1] ? { name: "run", id: parts[1], params } : { name: "runs", params };
@@ -1175,6 +1360,8 @@
         return viewRun(route.id);
       case "compare":
         return viewCompare(route);
+      case "launch":
+        return viewLaunch();
       default:
         return "";
     }
@@ -1205,6 +1392,8 @@
         return route.id + " · 运行 · 随行交付台";
       case "compare":
         return "对比 · 随行交付台";
+      case "launch":
+        return "发起 · 随行交付台";
       default:
         return "随行交付台 — 模型可以争论，闸门说了算";
     }
@@ -1223,6 +1412,9 @@
     if (route.name === "runs") {
       mountRunsTools();
       mountRunsKeyboard();
+    }
+    if (route.name === "launch") {
+      mountLaunch();
     }
     const exportBtn = $("#export-csv");
     if (exportBtn) {
@@ -1255,7 +1447,8 @@
       const on =
         (target === "home" && isHome) ||
         (target === "tasks" && (route.name === "tasks" || route.name === "task")) ||
-        (target === "runs" && (route.name === "runs" || route.name === "run" || route.name === "compare"));
+        (target === "runs" && (route.name === "runs" || route.name === "run" || route.name === "compare")) ||
+        (target === "launch" && route.name === "launch");
       link.classList.toggle("is-active", on);
       link.setAttribute("aria-current", on ? "page" : "false");
     });

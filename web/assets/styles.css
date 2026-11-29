@@ -865,6 +865,49 @@ table.runs tbody tr.is-hidden { display: none; }
 }
 .meter.is-over .meter-value { color: var(--seal); }
 
+/* ---------- 发起运行 ------------------------------------------------------ */
+
+.launch { margin-top: 22px; display: grid; gap: 14px; max-width: 780px; }
+.field { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; align-items: center; }
+.field > label { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.field select,
+.field input[type="number"] {
+  width: 100%; max-width: 420px;
+  padding: 8px 10px;
+  background: var(--sheet);
+  border: 1px solid var(--rule); border-radius: 2px;
+  font-family: var(--mono); font-size: 12px; color: var(--ink);
+}
+.field select:focus-visible,
+.field input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.seg-inline { margin-top: 0; justify-self: start; }
+.seg-inline .seg-btn { padding: 7px 14px 6px; }
+.launch-protocol { display: grid; gap: 14px; }
+.check-inline {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--ink-2); cursor: pointer;
+}
+
+.cmd-box { position: relative; margin-top: 18px; }
+.cmd-box pre {
+  margin: 0; padding: 14px 96px 14px 16px;
+  background: var(--ink); color: var(--paper);
+  border-radius: 3px;
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.75;
+  overflow-x: auto;
+}
+.cmd-box pre code { white-space: pre-wrap; word-break: break-all; }
+.cmd-box .btn {
+  position: absolute; right: 10px; top: 10px;
+  border-color: rgba(232, 233, 226, .55);
+  color: var(--paper);
+}
+.cmd-box .btn:hover { background: var(--paper); color: var(--ink); }
+
+.cap-table { font-size: 12.5px; }
+.cap-yes { color: var(--pass); font-style: normal; }
+.cap-no { color: var(--rule); font-style: normal; }
+
 /* ---------- 最近失败 ------------------------------------------------------ */
 
 .fail-list { margin: 10px 0 26px; border-top: 1px solid var(--ink); }
@@ -1150,6 +1193,9 @@ tr.run-row { cursor: pointer; }
   .fail-list a { display: flex; flex-wrap: wrap; gap: 2px 12px; }
   .meter { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; }
   .meter-value { font-size: 11px; }
+  .field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .cmd-box pre { padding-right: 16px; }
+  .cmd-box .btn { position: static; margin-top: 8px; }
   .seg-btn { flex: 1; align-items: center; padding: 9px 8px; }
 }
 

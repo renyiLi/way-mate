@@ -21,13 +21,13 @@
 
 | 文件 | 行数 | 作用 |
 |---|---|---|
-| `index.html` | 233 | 单页骨架：顶栏 + 概览 + `#app` 挂载点 |
+| `index.html` | 234 | 单页骨架：顶栏 + 概览 + `#app` 挂载点 |
 | `style.html` | 359 | 活样式表：色板、字号、组件各状态 |
-| `assets/styles.css` | 1180 | 全部样式（tokens、版式、组件、响应式） |
+| `assets/styles.css` | 1226 | 全部样式（tokens、版式、组件、响应式） |
 | `assets/print.css` | 108 | A4 打印（`media="print"`，可 `?print=1` 预览） |
-| `assets/app.js` | 1372 | 渲染 + hash 路由 + 快捷键 + CSV |
-| `build-data.py` | 495 | 构建期数据：读 `tasks/`、`runs/` → `data/site.{json,js}` |
-| `check.mjs` | 500 | 回归：自起静态服务 + headless Chrome，14 条断言 |
+| `assets/app.js` | 1565 | 渲染 + hash 路由 + 快捷键 + CSV |
+| `build-data.py` | 536 | 构建期数据：读 `tasks/`、`runs/` → `data/site.{json,js}` |
+| `check.mjs` | 534 | 回归：自起静态服务 + headless Chrome，15 条断言 |
 | `tools/serve_web.py` | 68 | 本地预览服务器（标准库） |
 | `data/site.json` | — | 1.4 MB 数据快照（人看 / 工具用 / 论文取数） |
 | `data/site.js` | — | 同数据包成 `window.__DBW_DATA__`，`file://` 也能读 |
@@ -79,6 +79,7 @@ runs/patches/*.json    ─┘
 | `#/runs` | 运行列表 | 关键字搜索、结果筛选、CSV 导出、键盘上下键 |
 | `#/runs/<id>` | 运行详情 | 元信息、闸门逐项、预算余量、补丁、事件时间线、`c` 对比上一次 |
 | `#/runs/compare?a=&b=` | 对比 | 元信息与四类闸门逐行对照，差异标黄 |
+| `#/launch` | 发起 | 选任务/后端/模型 → 生成 CLI 命令（复制到终端）、建任务命令、供应商能力矩阵 |
 
 交互约定：筛选进 URL（`?q=&outcome=`）；`/` 聚焦搜索、`Esc` 清空、`↑↓/Home/End` 行间移动、
 `c` 对比；换页焦点落 `h2`、标题随视图变；`prefers-reduced-motion` 下判定板不回放。
@@ -95,12 +96,12 @@ runs/patches/*.json    ─┘
 
 ## 7. 质量与验证
 
-`node web/check.mjs` —— 零依赖，自起静态服务 + headless Chrome（CDP），**14 条**：
+`node web/check.mjs` —— 零依赖，自起静态服务 + headless Chrome（CDP），**15 条**：
 
 ```
 概览数字 / 任务详情与时间轴 / 运行列表筛选与搜索 / 键盘 / 运行详情闸门与时间线 /
 运行对比 / CSV 导出 / 补丁可读 / 数据构建（新字段 + 降级补丁）/ 预算余量 /
-预算超限转朱砂 / 缺失补丁不崩 / 打印媒体 / 无未捕获异常
+预算超限转朱砂 / 发起页命令 / 缺失补丁不崩 / 打印媒体 / 无未捕获异常
 ```
 
 其中两条不是"看页面"：
@@ -143,7 +144,7 @@ runs/patches/*.json    ─┘
 ```bash
 python web/build-data.py          # 生成/更新数据（读 tasks/ 与 runs/）
 python web/tools/serve_web.py     # 本地预览（或直接双击 web/index.html）
-node web/check.mjs                # 回归，14 条
+node web/check.mjs                # 回归，15 条
 ```
 
 改了 `tasks/`、跑过新的 `runs/` 之后，重跑一次 `build-data.py` 再刷新页面。

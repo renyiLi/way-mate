@@ -45,7 +45,7 @@ CHROME_PATH=/path/to/chrome node web/check.mjs
 
 覆盖：概览数字、任务详情与时间轴、运行列表筛选与搜索、键盘（`/`、`↑↓`、`End`）、
 运行详情闸门与时间线、运行对比、CSV 导出、补丁可读、**数据构建（新字段 + 降级补丁）**、
-**预算余量**、**预算超限转朱砂**、缺失补丁文件不崩、打印媒体、未捕获异常。
+**预算余量**、**发起页命令**、**预算超限转朱砂**、缺失补丁文件不崩、打印媒体、未捕获异常。
 
 「数据构建」这条不是跑浏览器：它在临时目录里造一份最小 `tasks/` + `audit.jsonl`（含
 `duration_ms`、`tokens`、`calls`，以及一条 `patch_path` 指向不存在文件的 run），
@@ -67,6 +67,7 @@ fixture 是把真实 `site.json` 改一处再注入 `index.html`（替换 `data/
 | `#/runs` | 运行列表：按结果筛选（全部 / 交付成立 / 驳回 / 未记录） | `runs[]` |
 | `#/runs/<id>` | 运行详情：元信息、闸门逐项判定、预算余量、补丁（有则显示）、事件时间线 | `runs[].gate`、`runs[].budget`、`runs[].patch`、`runs[].timeline` |
 | `#/runs/compare?a=<id>&b=<id>` | 两次运行对比：元信息与四类闸门逐行对照 | `runs[]` 里的两条 |
+| `#/launch` | 发起运行：选项 → CLI 命令（复制到终端）；建任务命令；供应商能力矩阵 | `tasks[]`、`capabilities[]` |
 
 路由不存在时回到概览；`task` / `run` 找不到时给"找不到 + 回列表"的提示，不白屏。
 
@@ -94,6 +95,15 @@ outcome, tokens, calls, duration_ms, all_green, tests, lint, api, diff
 
 闸门列取值 `pass` / `fail` / 空（没有判定）。文件带 UTF-8 BOM + CRLF，Excel 直接打开不乱码。
 导出在浏览器里生成，不经过任何服务端。
+
+## 发起运行
+
+后端没有 HTTP，所以「发起」不做请求，只**生成命令**：选任务、后端（一次生成 / 多步循环 / 协议）、
+模型或三个座位、预算与 `--strip-exact`，得到一条可以直接粘到终端的 CLI，复制按钮在命令块右上角。
+
+- 模型清单来自 `runs/capabilities.*.json`，同一模型多份探测文件按 `tested_at` 去重
+- 下面附「建任务」命令（`prepare_task.py`）与**能力矩阵**（tools / schema / json / seed / 上下文）
+- schema 缺失的端点会标出来——后端会降级到 `json_object`，并在审计里记 `degraded`
 
 ## 预算余量
 

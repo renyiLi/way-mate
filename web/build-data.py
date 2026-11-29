@@ -71,6 +71,46 @@ def local_iso(moment):
     return moment.astimezone(LOCAL_TZ).isoformat(timespec="seconds")
 
 
+def load_capabilities(root: Path):
+    """读 runs/capabilities.*.json：供应商能力表（供「发起运行」与能力矩阵用）。"""
+    items = []
+    for path in sorted((root / "runs").glob("capabilities.*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        caps = data.get("capabilities") if isinstance(data.get("capabilities"), dict) else {}
+        items.append(
+            {
+                "provider": data.get("provider") or "",
+                "model": data.get("model") or "",
+                "base_url": data.get("base_url") or "",
+                "tested_at": data.get("tested_at") or "",
+                "caps": {
+                    "tools": bool(caps.get("supports_tools")),
+                    "json_schema": bool(caps.get("supports_json_schema")),
+                    "json_object": bool(caps.get("supports_json_object")),
+                    "seed": bool(caps.get("supports_seed")),
+                    "stream": bool(caps.get("supports_stream")),
+                    "max_context": caps.get("max_context"),
+                    "fixed_temperature": caps.get("fixed_temperature"),
+                },
+            }
+        )
+    # 同一 provider/model 可能有多份探测文件：留 tested_at 更新的那份
+    deduped = {}
+    for item in items:
+        key = (item["provider"], item["model"])
+        current = deduped.get(key)
+        if current is None or (item["tested_at"] or "") >= (current["tested_at"] or ""):
+            deduped[key] = item
+    items = list(deduped.values())
+    items.sort(key=lambda item: (item["provider"], item["model"]))
+    return items
+
+
 def load_tasks(root: Path):
     tasks = []
     for path in sorted(root.glob("tasks/*/task.json")):
@@ -442,6 +482,7 @@ def build_payload(root: Path):
             "providers": providers,
         },
         "gate_stats": gate_stats(runs),
+        "capabilities": load_capabilities(root),
         "tasks": tasks,
         "runs": runs,
     }

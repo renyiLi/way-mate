@@ -77,6 +77,68 @@
       "passed": 322
     }
   ],
+  "capabilities": [
+    {
+      "provider": "ark",
+      "model": "deepseek-v4-1-flash-261017",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "tested_at": "2026-11-24T16:40:53",
+      "caps": {
+        "tools": true,
+        "json_schema": true,
+        "json_object": true,
+        "seed": true,
+        "stream": false,
+        "max_context": 64000,
+        "fixed_temperature": null
+      }
+    },
+    {
+      "provider": "ark",
+      "model": "doubao-seed-2-1-pro-260915",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "tested_at": "2026-11-25T17:45:28",
+      "caps": {
+        "tools": true,
+        "json_schema": true,
+        "json_object": true,
+        "seed": true,
+        "stream": false,
+        "max_context": 64000,
+        "fixed_temperature": null
+      }
+    },
+    {
+      "provider": "ark",
+      "model": "kimi-k3-1-pro-261024",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "tested_at": "2026-11-25T17:46:15",
+      "caps": {
+        "tools": true,
+        "json_schema": true,
+        "json_object": true,
+        "seed": true,
+        "stream": false,
+        "max_context": 64000,
+        "fixed_temperature": 1.0
+      }
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "base_url": "https://api.deepseek.com",
+      "tested_at": "2026-11-24T17:34:27",
+      "caps": {
+        "tools": true,
+        "json_schema": false,
+        "json_object": true,
+        "seed": true,
+        "stream": false,
+        "max_context": 64000,
+        "fixed_temperature": null
+      }
+    }
+  ],
   "tasks": [
     {
       "id": "moreitertools-1248",

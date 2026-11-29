@@ -433,6 +433,40 @@ async function main() {
           : [false, JSON.stringify(value)];
       }],
 
+      ["发起页：命令随选项变化", async () => {
+        await navigate(`${base}#/launch`);
+        const single = await evaluate(`(() => {
+          const taskSelect = document.querySelector('#launch-task');
+          taskSelect.value = window.__DBW_DATA__.tasks[0].id;
+          taskSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          return {
+            cmd: document.querySelector('#launch-cmd').textContent.trim(),
+            task: window.__DBW_DATA__.tasks[0].id,
+            caps: document.querySelectorAll('.cap-table tbody tr').length,
+            capTotal: (window.__DBW_DATA__.capabilities || []).length
+          };
+        })()`);
+        const protocol = await evaluate(`(() => {
+          document.querySelector('.seg-inline [data-mode="protocol"]').click();
+          return {
+            cmd: document.querySelector('#launch-cmd').textContent.trim(),
+            seats: document.querySelectorAll('#launch-protocol select').length,
+            hidden: document.querySelector('#launch-protocol').hidden
+          };
+        })()`);
+        const ok =
+          single.cmd.includes("run_once.py") &&
+          single.cmd.includes("--task tasks/" + single.task) &&
+          single.cmd.includes("--model ") &&
+          single.caps === single.capTotal &&
+          protocol.cmd.includes("run_protocol.py") &&
+          protocol.cmd.includes("--proposer ") &&
+          protocol.cmd.includes("--reviewer ") &&
+          protocol.seats === 3 &&
+          protocol.hidden === false;
+        return ok ? [true, "single + protocol 命令正确"] : [false, JSON.stringify({ single, protocol })];
+      }],
+
       ["预算超限转朱砂", async () => {
         await navigate(base + "__fixture?case=over-budget");
         const runId = await evaluate(`(() => window.__DBW_DATA__.__fixture.run_id)()`);
