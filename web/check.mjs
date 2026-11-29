@@ -23,8 +23,18 @@ const WEB = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(WEB, "..");
 
 /* 接口 mock：默认关闭，只有「接口模式」用例打开它；其余用例仍跑静态快照 */
-const mock = { health: false, busy: false, polls: 0 };
+const mock = { health: false, busy: false, polls: 0, posts: 0, lastBody: null, protoPolls: 0, protoBody: null };
 const wait = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms));
+
+function readBody(req) {
+  return new Promise((resolveBody) => {
+    let data = "";
+    req.on("data", (chunk) => {
+      data += chunk;
+    });
+    req.on("end", () => resolveBody(data));
+  });
+}
 
 function sendJson(res, code, payload) {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -32,14 +42,69 @@ function sendJson(res, code, payload) {
 }
 
 function handleApi(req, res, url) {
+  return handleApiAsync(req, res, url).catch((error) => sendJson(res, 500, { error: String(error) }));
+}
+
+async function handleApiAsync(req, res, url) {
   if (url.pathname === "/api/health") {
     if (!mock.health) return sendJson(res, 404, { error: "未知接口" });
     return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
   }
   if (url.pathname === "/api/runs" && req.method === "POST") {
+    const raw = await readBody(req);
+    let body = {};
+    try {
+      body = JSON.parse(raw || "{}");
+    } catch {
+      body = {};
+    }
+    mock.posts += 1;
+    mock.lastBody = body;
     if (mock.busy) return sendJson(res, 409, { error: "已有运行在进行：job-mock-busy，等它结束再试" });
+    if (body.backend === "protocol") {
+      if (!body.reviewer) return sendJson(res, 400, { error: "protocol 模式缺少 reviewer" });
+      mock.protoBody = body;
+      mock.protoPolls = 0;
+      return sendJson(res, 202, { job_id: "job-mock-proto", status: "running" });
+    }
     mock.polls = 0;
     return sendJson(res, 202, { job_id: "job-mock-1", status: "running" });
+  }
+  if (url.pathname === "/api/jobs/job-mock-proto") {
+    mock.protoPolls += 1;
+    const running = mock.protoPolls < 2;
+    const body = mock.protoBody || {};
+    return sendJson(res, 200, {
+      job_id: "job-mock-proto",
+      status: running ? "running" : "done",
+      protocol: body.protocol || "2p.single",
+      seats: {
+        proposer: (body.provider || "") + "/" + (body.model || ""),
+        reviewer: body.reviewer || "",
+        arbiter: body.arbiter || null
+      },
+      run_id: "20261129T000000-proto01",
+      returncode: running ? null : 0,
+      output_tail: running ? ["  [PASS] tests  全部通过；通过 1"] : ["  [PASS] tests  全部通过；通过 1", "  => 全绿（可交付）"]
+    });
+  }
+  if (url.pathname === "/api/runs/20261129T000000-proto01") {
+    return sendJson(res, 200, {
+      run_id: "20261129T000000-proto01",
+      task_id: "tabulate-366",
+      model: "deepseek-chat",
+      outcome: "accepted",
+      tokens: 48000,
+      calls: 2,
+      duration_ms: 60000,
+      events: 6,
+      gates: [
+        { name: "tests", ok: true, detail: "全部通过；通过 1" },
+        { name: "lint", ok: true, detail: "新增 0" },
+        { name: "api", ok: true, detail: "契约未冻结接口" },
+        { name: "diff", ok: true, detail: "改动 1 个文件 / 2 行" }
+      ]
+    });
   }
   if (url.pathname === "/api/jobs/job-mock-1") {
     mock.polls += 1;
@@ -521,7 +586,8 @@ async function main() {
           protocol.cmd.includes("run_protocol.py") &&
           protocol.cmd.includes("--proposer ") &&
           protocol.cmd.includes("--reviewer ") &&
-          protocol.seats === 3 &&
+          protocol.cmd.includes("--rounds ") &&
+          protocol.seats >= 5 &&
           protocol.hidden === false;
         return ok ? [true, "single + protocol 命令正确"] : [false, JSON.stringify({ single, protocol })];
       }],
@@ -583,6 +649,75 @@ async function main() {
         return !value.hidden && value.text.includes("已有运行在进行") && !value.disabled
           ? [true, value.text.slice(0, 36)]
           : [false, JSON.stringify(value)];
+      }],
+
+      ["协议模式：reviewer 拦截与座位显示", async () => {
+        mock.health = true;
+        mock.busy = false;
+        mock.posts = 0;
+        mock.protoBody = null;
+        await navigate(`${base}?api=3#/launch`, 1600);
+        const ready = await evaluate(`Boolean(document.querySelector('#launch-run'))`);
+        if (!ready) {
+          mock.health = false;
+          return [false, "没有渲染运行按钮"];
+        }
+        await evaluate(`document.querySelector('.seg-inline [data-mode="protocol"]').click(); 1`);
+
+        /* 1) reviewer 空着点运行：应被前端拦下，不发请求 */
+        const blocked = await evaluate(`(() => {
+          document.querySelector('#launch-run').click();
+          const box = document.querySelector('#launch-error');
+          return { text: box.textContent.trim(), hidden: box.hidden };
+        })()`);
+        const postsAfterBlock = mock.posts;
+
+        /* 2) 选 reviewer + rounds=1，再点运行 */
+        const chosen = await evaluate(`(() => {
+          const reviewer = document.querySelector('#launch-reviewer');
+          const value = [...reviewer.options].map((option) => option.value).find((item) => item);
+          reviewer.value = value;
+          reviewer.dispatchEvent(new Event('change', { bubbles: true }));
+          const rounds = document.querySelector('#launch-rounds');
+          rounds.value = '1';
+          rounds.dispatchEvent(new Event('input', { bubbles: true }));
+          document.querySelector('#launch-run').click();
+          return value;
+        })()`);
+
+        for (let i = 0; i < 20; i += 1) {
+          if (!(await evaluate(`document.querySelector('#launch-run').disabled`))) break;
+          await wait(300);
+        }
+
+        const shown = await evaluate(`(() => {
+          const box = document.querySelector('#launch-jobinfo');
+          return {
+            hidden: box.hidden,
+            text: box.textContent.replace(/\\s+/g, ' ').trim(),
+            gates: document.querySelectorAll('#launch-gates .gate-line[data-state="pass"]').length
+          };
+        })()`);
+        const body = mock.protoBody || {};
+        mock.health = false;
+
+        const ok =
+          !blocked.hidden &&
+          blocked.text.includes("复核") &&
+          postsAfterBlock === 0 &&
+          body.backend === "protocol" &&
+          body.protocol === "2p.single" &&
+          body.rounds === 1 &&
+          body.reviewer === chosen &&
+          !shown.hidden &&
+          shown.text.includes("协议") &&
+          shown.text.includes("2p.single") &&
+          shown.text.includes("座位") &&
+          shown.text.includes(chosen) &&
+          shown.gates === 4;
+        return ok
+          ? [true, `拦截生效；座位 ${body.reviewer}`]
+          : [false, JSON.stringify({ blocked, postsAfterBlock, body, shown })];
       }],
 
       ["预算超限转朱砂", async () => {

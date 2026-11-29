@@ -46,6 +46,7 @@ CHROME_PATH=/path/to/chrome node web/check.mjs
 覆盖：概览数字、任务详情与时间轴、运行列表筛选与搜索、键盘（`/`、`↑↓`、`End`）、
 运行详情闸门与时间线、运行对比、CSV 导出、补丁可读、**数据构建（新字段 + 降级补丁）**、
 **预算余量**、**发起页命令**、**接口模式（轮询 + 运行中禁用）**、**接口 409 原文显示**、
+**协议模式（reviewer 拦截 + 座位显示）**、
 **预算超限转朱砂**、缺失补丁文件不崩、打印媒体、未捕获异常。
 
 「数据构建」这条不是跑浏览器：它在临时目录里造一份最小 `tasks/` + `audit.jsonl`（含
@@ -117,7 +118,8 @@ outcome, tokens, calls, duration_ms, all_green, tests, lint, api, diff
 
 ```
 POST /api/runs            → 202 {job_id}
-GET  /api/jobs/{job_id}   → 每秒轮询，output_tail 里的 [PASS]/[FAIL] 逐项点亮闸门
+GET  /api/jobs/{job_id}   → 每秒轮询，output_tail 里的 [PASS]/[FAIL] 逐项点亮闸门，
+                            顺带显示作业的 protocol / seats
 GET  /api/runs/{run_id}   → status 不再是 running 时取结构化 gates，替换轮询结果
 ```
 
@@ -127,7 +129,12 @@ GET  /api/runs/{run_id}   → status 不再是 running 时取结构化 gates，�
 - 400 / 409 把后端的 `error` 文案**原样**显示，不自己编提示
 - 跑完的新运行只在内存里并进 `DATA.runs`，可以直接点进详情；要写进快照仍需
   `python web/build-data.py`
-- 协议运行（`run_protocol`）不在接口范围内，在线模式下「协议」按钮禁用，仍走命令行
+- **协议模式**（`backend: "protocol"`）：页面加「协议 / 复核 / 轮次」三个输入；
+  `reviewer` 必填（前端先拦下，不发必然 400 的请求）；`3p` 的裁决默认沿回复核，
+  `3p.dual` 的第二提案默认沿用提案；轮次 1–4，默认 2
+- 作业返回的 `protocol` / `seats` 显示成「协议」「座位」两行，座位按提案 / 复核 / 裁决分行
+- 协议单轮约 60 秒，轮询保持每秒一次、**不设总超时**
+- `runtime` 模式可带 `budget`（步数 3–40，默认 20）；`direct` 与 `protocol` 不传预算
 
 启动服务：`python scripts/workbench_server.py --port 8100`，打开 `http://127.0.0.1:8100/web/`
 （页面与接口同源，无跨域）。

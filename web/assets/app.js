@@ -1205,7 +1205,7 @@
   function viewLaunch() {
     const models = launchModels();
     const modelOptions = models.map((item) => '<option value="' + esc(item) + '">' + esc(item) + "</option>").join("");
-    const seatOption = (label) => '<option value="">不设' + label + "</option>" + modelOptions;
+    const seatOption = (label) => '<option value="">' + label + "</option>" + modelOptions;
     const taskOptions =
       '<option value="">（不指定，用 fixture 示例）</option>' +
       DATA.tasks.map((task) => '<option value="' + esc(task.id) + '">' + esc(task.id) + "</option>").join("");
@@ -1235,9 +1235,21 @@
       '<div class="field" id="launch-single"><label>模型</label><select id="launch-model">' + modelOptions + "</select></div>" +
 
       '<div class="launch-protocol" id="launch-protocol" hidden>' +
-      '<div class="field"><label>提案</label><select id="launch-proposer">' + modelOptions + "</select></div>" +
-      '<div class="field"><label>复核</label><select id="launch-reviewer">' + modelOptions + "</select></div>" +
-      '<div class="field"><label>裁决</label><select id="launch-arbiter">' + seatOption("裁决（2 人协议）") + "</select></div>" +
+      '<div class="field"><label for="launch-protocol-kind">协议</label>' +
+      '<select id="launch-protocol-kind">' +
+      '<option value="2p.single">2p.single — 提案 + 复核</option>' +
+      '<option value="3p.single">3p.single — 提案 + 复核 + 裁决</option>' +
+      '<option value="3p.dual">3p.dual — 双提案 + 裁决 + 复核</option>' +
+      "</select></div>" +
+      '<div class="field"><label for="launch-proposer">提案</label><select id="launch-proposer">' + modelOptions + "</select></div>" +
+      '<div class="field"><label for="launch-reviewer">复核</label><select id="launch-reviewer">' +
+      seatOption("请选择复核模型") + "</select></div>" +
+      '<div class="field" id="launch-arbiter-row" hidden><label for="launch-arbiter">裁决</label><select id="launch-arbiter">' +
+      seatOption("（沿用复核）") + "</select></div>" +
+      '<div class="field" id="launch-proposer-b-row" hidden><label for="launch-proposer-b">提案 B</label><select id="launch-proposer-b">' +
+      seatOption("（沿用提案）") + "</select></div>" +
+      '<div class="field"><label for="launch-rounds">轮次</label>' +
+      '<input id="launch-rounds" type="number" min="1" max="4" step="1" value="2" inputmode="numeric"></div>' +
       "</div>" +
 
       '<div class="field" id="launch-budget-row"><label id="launch-budget-label">预算</label>' +
@@ -1253,6 +1265,7 @@
       '<span class="live-status" id="launch-status">就绪</span>' +
       "</div>" +
       '<p class="api-error" id="launch-error" role="alert" hidden></p>' +
+      '<dl class="kv is-single" id="launch-jobinfo" hidden></dl>' +
       '<div class="gate-lines" id="launch-gates" hidden>' +
       ["tests", "lint", "api", "diff"].map(gateRow).join("") +
       "</div>" +
@@ -1312,13 +1325,18 @@
         return "python scripts/run_runtime.py" + taskFlag + " --provider " + picked.provider +
           " --model " + picked.model + " --budget " + (budget.value || "8") + suffix;
       }
-      const arbiter = seat("#launch-arbiter");
+      const kind = ($("#launch-protocol-kind") || {}).value || "2p.single";
+      const arbiter = kind === "2p.single" ? "" : seat("#launch-arbiter") || seat("#launch-reviewer");
+      const proposerB = kind === "3p.dual" ? seat("#launch-proposer-b") || seat("#launch-proposer") : "";
+      const rounds = Math.min(4, Math.max(1, Number(($("#launch-rounds") || {}).value) || 2));
       return (
         "python scripts/run_protocol.py" + taskFlag +
         " --proposer " + seat("#launch-proposer") +
         " --reviewer " + seat("#launch-reviewer") +
         (arbiter ? " --arbiter " + arbiter : "") +
-        " --rounds 2 --budget-tokens " + (Number(budget.value || 8) * 25000) + suffix
+        (proposerB ? " --proposer-b " + proposerB : "") +
+        " --rounds " + rounds +
+        " --budget-tokens 200000" + suffix
       );
     };
 
@@ -1326,9 +1344,16 @@
       const protocol = mode === "protocol";
       if (root) root.hidden = !protocol;
       if (single) single.hidden = protocol;
-      if (budgetRow) budgetRow.hidden = mode === "single";
-      if (budgetLabel) budgetLabel.textContent = protocol ? "token 预算" : "步数";
-      if (budget) budget.value = protocol ? "200000" : "8";
+      /* 预算只对 runtime 有意义：静态命令用它当步数，接口用它当 budget（3–40） */
+      if (budgetRow) budgetRow.hidden = mode !== "runtime";
+      if (budgetLabel) budgetLabel.textContent = "步数";
+
+      const kind = ($("#launch-protocol-kind") || {}).value || "2p.single";
+      const arbiterRow = $("#launch-arbiter-row");
+      const proposerBRow = $("#launch-proposer-b-row");
+      if (arbiterRow) arbiterRow.hidden = kind === "2p.single";
+      if (proposerBRow) proposerBRow.hidden = kind !== "3p.dual";
+
       cmd.textContent = build();
     };
 
@@ -1344,7 +1369,8 @@
       });
     });
 
-    ["#launch-task", "#launch-model", "#launch-proposer", "#launch-reviewer", "#launch-arbiter", "#launch-budget", "#launch-strip"].forEach((id) => {
+    ["#launch-task", "#launch-model", "#launch-proposer", "#launch-reviewer", "#launch-arbiter",
+      "#launch-proposer-b", "#launch-protocol-kind", "#launch-rounds", "#launch-budget", "#launch-strip"].forEach((id) => {
       const node = $(id);
       if (node) node.addEventListener("change", refresh);
       if (node) node.addEventListener("input", refresh);
@@ -1380,12 +1406,12 @@
       if (lead) {
         lead.innerHTML =
           '接口在线：选任务、后端、模型，点「运行」。页面每秒轮询作业状态，结束后自动取结构化闸门。' +
-          '同一时刻只允许一个运行——运行中按钮会禁用。';
+          '同一时刻只允许一个运行——运行中按钮会禁用。协议运行单轮约 60 秒，轮询不设总超时。';
       }
       const protoBtn = document.querySelector('.seg-inline [data-mode="protocol"]');
       if (protoBtn) {
-        protoBtn.disabled = true;
-        protoBtn.title = "接口只提供 direct / runtime；协议运行仍走命令行";
+        protoBtn.disabled = false;
+        protoBtn.title = "2p / 3p 协议运行，需要指定复核座位";
       }
       const taskSelect = $("#launch-task");
       if (taskSelect && !taskSelect.value && DATA.tasks.length) taskSelect.value = DATA.tasks[0].id;
@@ -1406,6 +1432,7 @@
 
     let busy = false;
     let timer = null;
+    let startedAt = 0;
 
     document.querySelectorAll("#launch-gates .gate-line").forEach((node) => {
       if (!node.querySelector(".gate-line-detail")) {
@@ -1445,17 +1472,76 @@
       if (gates) gates.hidden = true;
     };
 
+    const splitValue = (value) => {
+      const parts = String(value || "").split("/");
+      return { provider: parts[0] || "", model: parts.slice(1).join("/") || "" };
+    };
+
     const readParams = () => {
       const active = document.querySelector(".seg-inline .seg-btn.is-on");
       const mode = active ? active.dataset.mode : "single";
-      const modelValue = ($("#launch-model") || {}).value || "";
-      const parts = modelValue.split("/");
+      const taskId = ($("#launch-task") || {}).value || "";
+
+      if (mode === "protocol") {
+        const proposer = splitValue(($("#launch-proposer") || {}).value);
+        const reviewer = ($("#launch-reviewer") || {}).value || "";
+        const kind = ($("#launch-protocol-kind") || {}).value || "2p.single";
+        const arbiter = ($("#launch-arbiter") || {}).value || "";
+        const proposerB = ($("#launch-proposer-b") || {}).value || "";
+        const rounds = Math.min(4, Math.max(1, Number(($("#launch-rounds") || {}).value) || 2));
+        return {
+          backend: "protocol",
+          task_id: taskId,
+          protocol: kind,
+          provider: proposer.provider,
+          model: proposer.model,
+          reviewer,
+          /* 缺省沿用：3p 的裁决默认沿回复核；3p.dual 的第二提案默认沿用提案 */
+          arbiter: kind === "2p.single" ? "" : arbiter || reviewer,
+          proposer_b: kind === "3p.dual" ? proposerB : "",
+          rounds
+        };
+      }
+
+      const picked = splitValue(($("#launch-model") || {}).value);
+      if (mode === "runtime") {
+        const steps = Math.min(40, Math.max(3, Number(($("#launch-budget") || {}).value) || 20));
+        return {
+          backend: "runtime",
+          task_id: taskId,
+          provider: picked.provider,
+          model: picked.model,
+          budget: steps
+        };
+      }
       return {
-        backend: mode === "runtime" ? "runtime" : "direct",
-        task_id: ($("#launch-task") || {}).value || "",
-        provider: parts[0] || "",
-        model: parts.slice(1).join("/")
+        backend: "direct",
+        task_id: taskId,
+        provider: picked.provider,
+        model: picked.model
       };
+    };
+
+    const renderJobInfo = (job) => {
+      const box = $("#launch-jobinfo");
+      if (!box) return;
+      const seats = job.seats || {};
+      const entries = [
+        ["提案", seats.proposer],
+        ["复核", seats.reviewer],
+        ["裁决", seats.arbiter],
+        ["提案 B", seats.proposer_b]
+      ].filter((item) => item[1]);
+      if (!job.protocol && !entries.length) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML =
+        "<div><dt>协议</dt><dd>" + esc(job.protocol || "—") + "</dd></div>" +
+        "<div><dt>座位</dt><dd>" +
+        (entries.length ? entries.map(([label, value]) => label + " " + esc(value)).join("<br>") : "—") +
+        "</dd></div>";
     };
 
     const renderTail = (lines) => {
@@ -1560,7 +1646,7 @@
             ' · <a href="#/runs/' + encodeURIComponent(run.run_id) + '">查看这次运行</a>' +
             "（页面上的数据是构建期快照；要把它写进快照，跑一次 <span class=\"mono\">python web/build-data.py</span>）";
         }
-        setStatus(job.status === "done" ? "完成" : "失败（returncode " + job.returncode + "）");
+        setStatus(job.status === "done" ? "完成" : "结束（returncode " + job.returncode + "）");
       } catch (error) {
         showError("读取运行详情失败：" + error.message);
       }
@@ -1582,8 +1668,13 @@
           setStatus("中断");
           return;
         }
+        renderJobInfo(job);
         renderTail(Array.isArray(job.output_tail) ? job.output_tail : []);
-        if (job.status === "running") return;
+        if (job.status === "running") {
+          const seconds = startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0;
+          setStatus("运行中… " + seconds + "s");
+          return;
+        }
         clearInterval(timer);
         timer = null;
         await finish(job);
@@ -1598,8 +1689,28 @@
         showError("请先选一个任务：fixture 示例只在命令行模式可用。");
         return;
       }
+      /* reviewer 必填：先拦下来，不发一个必然 400 的请求 */
+      if (params.backend === "protocol" && !params.reviewer) {
+        showError(
+          "请先选复核座位（reviewer）：格式 provider/model，例如 ark/kimi-k3-1-pro-261024。" +
+          "后端不替用户猜默认值，缺它一定 400。"
+        );
+        setStatus("缺少复核座位");
+        return;
+      }
+
+      const body = {};
+      Object.keys(params).forEach((key) => {
+        if (params[key] !== "" && params[key] !== null && params[key] !== undefined) body[key] = params[key];
+      });
+
       clearError();
       resetGates();
+      const jobInfo = $("#launch-jobinfo");
+      if (jobInfo) {
+        jobInfo.hidden = true;
+        jobInfo.innerHTML = "";
+      }
       if (output) {
         output.hidden = true;
         output.textContent = "";
@@ -1610,6 +1721,7 @@
       }
       setBusy(true);
       setStatus("提交中…");
+      startedAt = Date.now();
 
       let res;
       let payload;
@@ -1617,7 +1729,7 @@
         res = await fetch("/api/runs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(params)
+          body: JSON.stringify(body)
         });
         payload = await res.json().catch(() => ({}));
       } catch (error) {

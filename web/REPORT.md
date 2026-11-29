@@ -96,12 +96,12 @@ runs/patches/*.json    ─┘
 
 ## 7. 质量与验证
 
-`node web/check.mjs` —— 零依赖，自起静态服务 + headless Chrome（CDP），**17 条**：
+`node web/check.mjs` —— 零依赖，自起静态服务 + headless Chrome（CDP），**18 条**：
 
 ```
 概览数字 / 任务详情与时间轴 / 运行列表筛选与搜索 / 键盘 / 运行详情闸门与时间线 /
 运行对比 / CSV 导出 / 补丁可读 / 数据构建（新字段 + 降级补丁）/ 预算余量 /
-预算超限转朱砂 / 发起页命令 / 接口轮询与 409 / 缺失补丁不崩 / 打印媒体 / 无未捕获异常
+预算超限转朱砂 / 发起页命令 / 接口轮询与 409 / 协议座位 / 缺失补丁不崩 / 打印媒体 / 无未捕获异常
 ```
 
 其中两条不是"看页面"：
@@ -144,7 +144,7 @@ runs/patches/*.json    ─┘
 ```bash
 python web/build-data.py          # 生成/更新数据（读 tasks/ 与 runs/）
 python web/tools/serve_web.py     # 本地预览（或直接双击 web/index.html）
-node web/check.mjs                # 回归，17 条
+node web/check.mjs                # 回归，18 条
 ```
 
 改了 `tasks/`、跑过新的 `runs/` 之后，重跑一次 `build-data.py` 再刷新页面。

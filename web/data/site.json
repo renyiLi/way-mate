@@ -24,21 +24,21 @@
       "tasks/tabulate-410/task.json"
     ],
     "audit": "runs/audit.jsonl",
-    "audit_lines": 2000,
-    "audit_events": 2000,
+    "audit_lines": 2013,
+    "audit_events": 2013,
     "audit_bad_lines": 0,
-    "latest_run_at": "2026-11-29T13:59:30+08:00"
+    "latest_run_at": "2026-11-29T15:57:14+08:00"
   },
   "summary": {
     "tasks": 20,
-    "runs": 379,
-    "runs_with_gate": 333,
+    "runs": 381,
+    "runs_with_gate": 334,
     "outcomes": {
-      "accepted": 214,
-      "rejected": 136,
+      "accepted": 215,
+      "rejected": 137,
       "unknown": 17
     },
-    "tokens": 18648007,
+    "tokens": 18714738,
     "models": [
       "deepseek-chat",
       "deepseek-flash",
@@ -54,27 +54,27 @@
   "gate_stats": [
     {
       "name": "tests",
-      "evaluated": 333,
+      "evaluated": 334,
       "failed": 108,
-      "passed": 225
+      "passed": 226
     },
     {
       "name": "lint",
-      "evaluated": 333,
+      "evaluated": 334,
       "failed": 5,
-      "passed": 328
+      "passed": 329
     },
     {
       "name": "api",
-      "evaluated": 333,
+      "evaluated": 334,
       "failed": 0,
-      "passed": 333
+      "passed": 334
     },
     {
       "name": "diff",
-      "evaluated": 333,
+      "evaluated": 334,
       "failed": 8,
-      "passed": 325
+      "passed": 326
     }
   ],
   "capabilities": [
@@ -200,15 +200,15 @@
       "contract_source": "tasks/moreitertools-1248/contract.yaml",
       "source": "tasks/moreitertools-1248/task.json",
       "runs": {
-        "total": 33,
+        "total": 34,
         "accepted": 8,
-        "rejected": 20,
+        "rejected": 21,
         "unknown": 2
       },
       "last_run": {
-        "run_id": "20261128T005057-d9d8b8",
-        "started_at": "2026-11-28T00:50:57+08:00",
-        "outcome": "accepted"
+        "run_id": "20261129T155714-494ea3",
+        "started_at": "2026-11-29T15:57:14+08:00",
+        "outcome": "rejected"
       }
     },
     {
@@ -1388,14 +1388,14 @@
       "contract_source": "tasks/tabulate-366/contract.yaml",
       "source": "tasks/tabulate-366/task.json",
       "runs": {
-        "total": 31,
-        "accepted": 25,
+        "total": 32,
+        "accepted": 26,
         "rejected": 5,
         "unknown": 1
       },
       "last_run": {
-        "run_id": "20261129T135930-830342",
-        "started_at": "2026-11-29T13:59:30+08:00",
+        "run_id": "20261129T154943-5ffdd7",
+        "started_at": "2026-11-29T15:49:43+08:00",
         "outcome": "accepted"
       }
     },
@@ -1545,6 +1545,228 @@
     }
   ],
   "runs": [
+    {
+      "run_id": "20261129T155714-494ea3",
+      "task_id": "moreitertools-1248",
+      "started_at": "2026-11-29T15:57:14+08:00",
+      "ended_at": "2026-11-29T15:57:19+08:00",
+      "duration_ms": 5338,
+      "interface": "authoring",
+      "protocol": "2p.single",
+      "backend": null,
+      "provider": null,
+      "model": "deepseek-flash",
+      "seats": {
+        "proposer": "deepseek/deepseek-chat",
+        "proposer_b": null,
+        "reviewer": "ark/deepseek-v4-1-flash-261017",
+        "arbiter": null,
+        "protocol": "2p.single",
+        "participants": [
+          "deepseek/deepseek-chat",
+          "ark/deepseek-v4-1-flash-261017"
+        ]
+      },
+      "outcome": "rejected",
+      "rounds": 1,
+      "calls": 2,
+      "tokens": 18599,
+      "budget": {
+        "calls": 2,
+        "max_calls": 40,
+        "tokens": 18599,
+        "max_tokens": 500000,
+        "wall_s": 5.331,
+        "max_wall_s": 1800.0
+      },
+      "gate_attempts": 0,
+      "gate_signature": null,
+      "gate": null,
+      "events": 6,
+      "patch": null,
+      "timeline": [
+        {
+          "ts": "2026-11-29T15:57:14+08:00",
+          "event": "run_start",
+          "interface": "authoring",
+          "protocol": "2p.single"
+        },
+        {
+          "ts": "2026-11-29T15:57:14+08:00",
+          "event": "model_request",
+          "seat": "proposer",
+          "phase": "propose",
+          "provider": "deepseek/deepseek-chat"
+        },
+        {
+          "ts": "2026-11-29T15:57:15+08:00",
+          "event": "model_response",
+          "model": "deepseek-flash",
+          "latency_ms": 1557,
+          "finish_reason": "stop"
+        },
+        {
+          "ts": "2026-11-29T15:57:15+08:00",
+          "event": "model_request",
+          "seat": "proposer",
+          "phase": "propose",
+          "provider": "deepseek/deepseek-chat"
+        },
+        {
+          "ts": "2026-11-29T15:57:19+08:00",
+          "event": "model_response",
+          "model": "deepseek-flash",
+          "latency_ms": 3773,
+          "finish_reason": "stop"
+        },
+        {
+          "ts": "2026-11-29T15:57:19+08:00",
+          "event": "run_end",
+          "calls": 2,
+          "rounds": 1,
+          "outcome": "rejected",
+          "tokens": 18599
+        }
+      ]
+    },
+    {
+      "run_id": "20261129T154943-5ffdd7",
+      "task_id": "tabulate-366",
+      "started_at": "2026-11-29T15:49:43+08:00",
+      "ended_at": "2026-11-29T15:50:40+08:00",
+      "duration_ms": 57914,
+      "interface": "authoring",
+      "protocol": "2p.single",
+      "backend": null,
+      "provider": null,
+      "model": "deepseek-v4-1-flash-261017",
+      "seats": {
+        "proposer": "deepseek/deepseek-chat",
+        "proposer_b": null,
+        "reviewer": "ark/deepseek-v4-1-flash-261017",
+        "arbiter": null,
+        "protocol": "2p.single",
+        "participants": [
+          "deepseek/deepseek-chat",
+          "ark/deepseek-v4-1-flash-261017"
+        ]
+      },
+      "outcome": "accepted",
+      "rounds": 1,
+      "calls": 2,
+      "tokens": 48132,
+      "budget": {
+        "calls": 2,
+        "max_calls": 40,
+        "tokens": 48132,
+        "max_tokens": 500000,
+        "wall_s": 57.312,
+        "max_wall_s": 1800.0
+      },
+      "gate_attempts": 1,
+      "gate_signature": "tests:1|lint:1|api:1|diff:1",
+      "gate": {
+        "task_id": "tabulate-366",
+        "all_green": true,
+        "results": [
+          {
+            "name": "tests",
+            "ok": true,
+            "detail": "全部通过；通过 1",
+            "metrics": {
+              "counts": {
+                "passed": 1
+              }
+            }
+          },
+          {
+            "name": "lint",
+            "ok": true,
+            "detail": "问题总数 4（基线 4，新增 0，上限 0）",
+            "metrics": {
+              "count": 4,
+              "baseline": 4,
+              "new": 0,
+              "max_new": 0
+            }
+          },
+          {
+            "name": "api",
+            "ok": true,
+            "detail": "契约未冻结接口",
+            "metrics": {}
+          },
+          {
+            "name": "diff",
+            "ok": true,
+            "detail": "改动 1 个文件 / 1 行（上限 3 / 40）",
+            "metrics": {
+              "files": 1,
+              "lines": 1,
+              "touched": [
+                "tabulate/__init__.py"
+              ],
+              "forbidden": []
+            }
+          }
+        ]
+      },
+      "events": 7,
+      "patch": null,
+      "timeline": [
+        {
+          "ts": "2026-11-29T15:49:43+08:00",
+          "event": "run_start",
+          "interface": "authoring",
+          "protocol": "2p.single"
+        },
+        {
+          "ts": "2026-11-29T15:49:43+08:00",
+          "event": "model_request",
+          "seat": "proposer",
+          "phase": "propose",
+          "provider": "deepseek/deepseek-chat"
+        },
+        {
+          "ts": "2026-11-29T15:49:43+08:00",
+          "event": "model_response",
+          "model": "deepseek-flash",
+          "latency_ms": 890,
+          "finish_reason": "stop"
+        },
+        {
+          "ts": "2026-11-29T15:49:43+08:00",
+          "event": "model_request",
+          "seat": "reviewer",
+          "phase": "critique",
+          "provider": "ark/deepseek-v4-1-flash-261017"
+        },
+        {
+          "ts": "2026-11-29T15:50:40+08:00",
+          "event": "model_response",
+          "model": "deepseek-v4-1-flash-261017",
+          "latency_ms": 56420,
+          "finish_reason": "stop"
+        },
+        {
+          "ts": "2026-11-29T15:50:40+08:00",
+          "event": "gate_report",
+          "attempt": 1,
+          "all_green": true,
+          "gate_total": 4,
+          "gate_failed": 0,
+          "signature": "tests:1|lint:1|api:1|diff:1"
+        },
+        {
+          "ts": "2026-11-29T15:50:40+08:00",
+          "event": "run_end",
+          "calls": 2,
+          "rounds": 1,
+          "outcome": "accepted",
+          "tokens": 48132
+        }
+      ]
+    },
     {
       "run_id": "20261129T135930-830342",
       "task_id": "tabulate-366",
