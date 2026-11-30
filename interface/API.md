@@ -213,12 +213,21 @@ loop: {repair_rounds: 3, stop_on: all_green, on_exhausted: escalate_to_human}
   "job_id": "job-1795931958246",
   "status": "running|done|failed",
   "run_id": "20261129T135918-423ce4",
+  "outcome": "accepted|rejected|escalated|budget_exhausted|null",
   "returncode": 0,
   "started_at": "2026-11-29T13:59:18",
   "finished_at": "2026-11-29T13:59:21",
   "output_tail": ["  [PASS] tests  全部通过；通过 1", "  => 全绿（可交付）"]
 }
 ```
+
+`status` 与 `outcome` 不是一回事：
+
+- `status` 说明**作业本身**跑没跑完（`running / done / failed`）；
+- `outcome` 说明**交付成立不成立**（`accepted / rejected / …`）。
+
+交付被驳回时 `returncode` 会是 1、`status` 为 `failed`，但 `outcome` 是 `rejected`——
+这是判定结果，不是作业崩溃。页面应显示"结束：驳回"，而不是"失败"。
 
 错误口径：
 

@@ -278,6 +278,7 @@ class Job:
     finished_at: str = ""
     params: dict[str, Any] = field(default_factory=dict)
     started_utc: str = ""
+    outcome: str | None = None
     output: deque[str] = field(default_factory=lambda: deque(maxlen=80))
 
     def seats(self) -> dict[str, str]:
@@ -301,6 +302,7 @@ class Job:
             "status": self.status,
             "returncode": self.returncode,
             "run_id": self.run_id,
+            "outcome": self.outcome,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "output_tail": list(self.output)[-30:],
@@ -394,6 +396,12 @@ class Workbench:
         proc.wait()
         job.returncode = proc.returncode
         job.status = "done" if proc.returncode == 0 else "failed"
+        # 退出码只说明"交付没成立"，不说明"作业崩了"——把交付结论单独取出来，
+        # 前端据此显示"驳回"，而不是把 rejected 误报成"失败"。
+        if job.run_id:
+            summary = load_run(job.run_id, self.audit)
+            if summary:
+                job.outcome = summary.get("outcome") or None
         job.finished_at = time.strftime("%Y-%m-%dT%H:%M:%S")
         if not job.run_id:
             job.run_id = self._latest_run_id(job.started_utc)

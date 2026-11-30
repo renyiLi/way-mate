@@ -253,3 +253,15 @@ def test_latest_run_id_compares_utc_not_local(tmp_path: Path):
     assert bench._latest_run_id("2026-11-29T07:48:00Z") == "r-late"
     assert bench._latest_run_id("2026-11-29T07:50:00Z") == "r-late"
     assert bench._latest_run_id("2026-11-29T08:00:00Z") is None
+
+
+def test_job_exposes_outcome_field():
+    """rejected 不是作业崩溃，job 要能区分交付结论与进程退出码。"""
+    job = ws.Job(job_id="job-1", task_id="a-1", backend="direct", provider="deepseek", model="m")
+    assert job.to_dict()["outcome"] is None
+    job.returncode = 1
+    job.status = "failed"
+    job.outcome = "rejected"
+    payload = job.to_dict()
+    assert payload["outcome"] == "rejected"
+    assert payload["returncode"] == 1

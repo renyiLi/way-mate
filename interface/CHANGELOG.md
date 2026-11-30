@@ -171,6 +171,23 @@ const timer = setInterval(async () => {
 
 错误口径与之前一致：参数问题 `400`、环境/能力表问题 `409`，`error` 文案可直接显示。
 
+## 2026-11-30 · 增加 · job 带上 outcome，「驳回」不再显示成「失败」
+
+**背景**：壳反馈——真实 2p 运行被驳回时 `job.status = failed / returncode 1`，
+页面显示"失败（returncode 1）"，看起来像作业崩了。
+
+**改动**：`GET /api/jobs/{job_id}` 新增 `outcome` 字段，取值为
+`accepted` / `rejected` / `escalated` / `budget_exhausted` / `null`（运行中或取不到）。
+
+```json
+{ "status": "failed", "returncode": 1, "outcome": "rejected" }
+```
+
+语义：`status` 是作业跑没跑完，`outcome` 是交付成不成立。驳回时两者会同时出现
+`failed` + `rejected`，**页面应显示"结束：驳回"，而不是"失败"**。
+
+既有字段一个没改，`direct` / `runtime` / `protocol` 三种模式都适用。
+
 ## 前端反馈区
 
 > 前端会话如果发现字段不够用、语义不清、拿不到数据，写在这里，不要自己造字段。
