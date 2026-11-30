@@ -265,3 +265,15 @@ def test_job_exposes_outcome_field():
     payload = job.to_dict()
     assert payload["outcome"] == "rejected"
     assert payload["returncode"] == 1
+
+
+def test_summarize_run_falls_back_to_runtime_run_cost():
+    """旧的多步运行只有 runtime_run，没有 run_end，成本要能兜底取到。"""
+    events = [
+        {"event": "run_start", "run_id": "r9", "task_id": "a-1"},
+        {"event": "runtime_run", "tokens": 2722, "calls": 3, "stop_reason": "budget"},
+    ]
+    summary = ws.summarize_run(events)
+    assert summary["tokens"] == 2722
+    assert summary["calls"] == 3
+    assert summary["outcome"] == ""  # 没有 run_end 就不编结论

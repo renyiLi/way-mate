@@ -225,6 +225,12 @@ def summarize_run(events: list[dict[str, Any]]) -> dict[str, Any]:
         if kind == "run_start":
             summary["task_id"] = event.get("task_id") or summary["task_id"]
             summary["model"] = event.get("model") or summary["model"]
+        elif kind == "runtime_run":
+            # 旧的多步运行没有 run_end：成本从 runtime_run 兜底取，别显示成缺失。
+            if summary["tokens"] is None:
+                summary["tokens"] = event.get("tokens")
+            if summary["calls"] is None:
+                summary["calls"] = event.get("calls")
         elif kind == "gate_report":
             report = event.get("report") or {}
             summary["gates"] = [
@@ -396,15 +402,17 @@ class Workbench:
         proc.wait()
         job.returncode = proc.returncode
         job.status = "done" if proc.returncode == 0 else "failed"
+        job.finished_at = time.strftime("%Y-%m-%dT%H:%M:%S")
+        # 先把 run_id 定下来（输出里没抓到就按时间兜底），再取交付结论——
+        # 顺序反了的话，多步后端会永远拿不到 outcome。
+        if not job.run_id:
+            job.run_id = self._latest_run_id(job.started_utc)
         # 退出码只说明"交付没成立"，不说明"作业崩了"——把交付结论单独取出来，
         # 前端据此显示"驳回"，而不是把 rejected 误报成"失败"。
         if job.run_id:
             summary = load_run(job.run_id, self.audit)
             if summary:
                 job.outcome = summary.get("outcome") or None
-        job.finished_at = time.strftime("%Y-%m-%dT%H:%M:%S")
-        if not job.run_id:
-            job.run_id = self._latest_run_id(job.started_utc)
         self._release(job)
 
     def _latest_run_id(self, since_utc: str) -> str | None:

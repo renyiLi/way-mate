@@ -136,6 +136,17 @@ def main() -> int:
 
     if not result.patch:
         print("\n  没有产出补丁，直接判失败（闸门无需运行）")
+        # 提前返回也要落 run_end：否则审计里只有 run_start，上层拿不到结论与成本，
+        # 与单轮路径的口径不一致。
+        audit.emit(
+            "run_end",
+            outcome="rejected",
+            reason="没有产出补丁（未进入闸门）",
+            backend="miniswe",
+            calls=result.calls,
+            tokens=result.tokens,
+            rounds=0,
+        )
         audit.close()
         return 1
 
@@ -150,7 +161,15 @@ def main() -> int:
 
     outcome = "accepted" if report.all_green else "rejected"
     audit.emit("gate_report", report=report.to_dict(), backend="miniswe")
-    audit.emit("run_end", outcome=outcome, backend="miniswe", calls=result.calls, tokens=result.tokens)
+    audit.emit(
+        "run_end",
+        outcome=outcome,
+        reason="" if report.all_green else "闸门未全绿",
+        backend="miniswe",
+        calls=result.calls,
+        tokens=result.tokens,
+        rounds=len(result.transcript),
+    )
     audit.close()
 
     print(f"\n  结论   {'交付成立' if report.all_green else '未通过'}")
