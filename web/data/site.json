@@ -24,21 +24,21 @@
       "tasks/tabulate-410/task.json"
     ],
     "audit": "runs/audit.jsonl",
-    "audit_lines": 2028,
-    "audit_events": 2028,
+    "audit_lines": 2043,
+    "audit_events": 2043,
     "audit_bad_lines": 0,
-    "latest_run_at": "2026-11-30T12:36:57+08:00"
+    "latest_run_at": "2026-12-01T15:59:23+08:00"
   },
   "summary": {
     "tasks": 20,
-    "runs": 383,
-    "runs_with_gate": 336,
+    "runs": 387,
+    "runs_with_gate": 337,
     "outcomes": {
-      "accepted": 217,
-      "rejected": 137,
-      "unknown": 17
+      "accepted": 218,
+      "rejected": 139,
+      "unknown": 18
     },
-    "tokens": 18926930,
+    "tokens": 18957957,
     "models": [
       "deepseek-chat",
       "deepseek-flash",
@@ -54,27 +54,27 @@
   "gate_stats": [
     {
       "name": "tests",
-      "evaluated": 336,
+      "evaluated": 337,
       "failed": 108,
-      "passed": 228
+      "passed": 229
     },
     {
       "name": "lint",
-      "evaluated": 336,
+      "evaluated": 337,
       "failed": 5,
-      "passed": 331
+      "passed": 332
     },
     {
       "name": "api",
-      "evaluated": 336,
+      "evaluated": 337,
       "failed": 0,
-      "passed": 336
+      "passed": 337
     },
     {
       "name": "diff",
-      "evaluated": 336,
+      "evaluated": 337,
       "failed": 8,
-      "passed": 328
+      "passed": 329
     }
   ],
   "capabilities": [
@@ -1181,14 +1181,14 @@
       "contract_source": "tasks/moreitertools-1322/contract.yaml",
       "source": "tasks/moreitertools-1322/task.json",
       "runs": {
-        "total": 10,
-        "accepted": 7,
+        "total": 11,
+        "accepted": 8,
         "rejected": 3,
         "unknown": 0
       },
       "last_run": {
-        "run_id": "20261128T005554-b46b29",
-        "started_at": "2026-11-28T00:55:54+08:00",
+        "run_id": "20261201T155923-81ab6a",
+        "started_at": "2026-12-01T15:59:23+08:00",
         "outcome": "accepted"
       }
     },
@@ -1388,15 +1388,15 @@
       "contract_source": "tasks/tabulate-366/contract.yaml",
       "source": "tasks/tabulate-366/task.json",
       "runs": {
-        "total": 34,
+        "total": 37,
         "accepted": 28,
-        "rejected": 5,
-        "unknown": 1
+        "rejected": 7,
+        "unknown": 2
       },
       "last_run": {
-        "run_id": "20261130T123657-607858",
-        "started_at": "2026-11-30T12:36:57+08:00",
-        "outcome": "accepted"
+        "run_id": "20261130T124442-3db363",
+        "started_at": "2026-11-30T12:44:43+08:00",
+        "outcome": "rejected"
       }
     },
     {
@@ -1545,6 +1545,286 @@
     }
   ],
   "runs": [
+    {
+      "run_id": "20261201T155923-81ab6a",
+      "task_id": "moreitertools-1322",
+      "started_at": "2026-12-01T15:59:23+08:00",
+      "ended_at": "2026-12-01T16:04:07+08:00",
+      "duration_ms": 283913,
+      "interface": "authoring",
+      "protocol": "3p.single",
+      "backend": null,
+      "provider": null,
+      "model": "deepseek-v4-1-flash-261017",
+      "seats": {
+        "proposer": "ark/kimi-k3-1-pro-261024",
+        "proposer_b": null,
+        "reviewer": "ark/deepseek-v4-1-flash-261017",
+        "arbiter": "ark/deepseek-v4-1-flash-261017",
+        "protocol": "3p.single",
+        "participants": [
+          "ark/kimi-k3-1-pro-261024",
+          "ark/deepseek-v4-1-flash-261017"
+        ]
+      },
+      "outcome": "accepted",
+      "rounds": 1,
+      "calls": 2,
+      "tokens": 25583,
+      "budget": {
+        "calls": 2,
+        "max_calls": 40,
+        "tokens": 25583,
+        "max_tokens": 500000,
+        "wall_s": 283.21,
+        "max_wall_s": 1800.0
+      },
+      "gate_attempts": 1,
+      "gate_signature": "tests:1|lint:1|api:1|diff:1",
+      "gate": {
+        "task_id": "moreitertools-1322",
+        "all_green": true,
+        "results": [
+          {
+            "name": "tests",
+            "ok": true,
+            "detail": "全部通过；通过 2",
+            "metrics": {
+              "counts": {
+                "passed": 2
+              }
+            }
+          },
+          {
+            "name": "lint",
+            "ok": true,
+            "detail": "问题总数 0（基线 0，新增 0，上限 0）",
+            "metrics": {
+              "count": 0,
+              "baseline": 0,
+              "new": 0,
+              "max_new": 0
+            }
+          },
+          {
+            "name": "api",
+            "ok": true,
+            "detail": "契约未冻结接口",
+            "metrics": {}
+          },
+          {
+            "name": "diff",
+            "ok": true,
+            "detail": "改动 1 个文件 / 2 行（上限 3 / 80）",
+            "metrics": {
+              "files": 1,
+              "lines": 2,
+              "touched": [
+                "more_itertools/more.py"
+              ],
+              "forbidden": []
+            }
+          }
+        ]
+      },
+      "events": 7,
+      "patch": null,
+      "timeline": [
+        {
+          "ts": "2026-12-01T15:59:23+08:00",
+          "event": "run_start",
+          "interface": "authoring",
+          "protocol": "3p.single"
+        },
+        {
+          "ts": "2026-12-01T15:59:23+08:00",
+          "event": "model_request",
+          "seat": "proposer",
+          "phase": "propose",
+          "provider": "ark/kimi-k3-1-pro-261024"
+        },
+        {
+          "ts": "2026-12-01T16:03:22+08:00",
+          "event": "model_response",
+          "model": "kimi-k3-1-pro-261024",
+          "latency_ms": 238261,
+          "finish_reason": "stop"
+        },
+        {
+          "ts": "2026-12-01T16:03:22+08:00",
+          "event": "model_request",
+          "seat": "reviewer",
+          "phase": "critique",
+          "provider": "ark/deepseek-v4-1-flash-261017"
+        },
+        {
+          "ts": "2026-12-01T16:04:07+08:00",
+          "event": "model_response",
+          "model": "deepseek-v4-1-flash-261017",
+          "latency_ms": 44947,
+          "finish_reason": "stop"
+        },
+        {
+          "ts": "2026-12-01T16:04:07+08:00",
+          "event": "gate_report",
+          "attempt": 1,
+          "all_green": true,
+          "gate_total": 4,
+          "gate_failed": 0,
+          "signature": "tests:1|lint:1|api:1|diff:1"
+        },
+        {
+          "ts": "2026-12-01T16:04:07+08:00",
+          "event": "run_end",
+          "calls": 2,
+          "rounds": 1,
+          "outcome": "accepted",
+          "tokens": 25583
+        }
+      ]
+    },
+    {
+      "run_id": "20261130T124442-3db363",
+      "task_id": "tabulate-366",
+      "started_at": "2026-11-30T12:44:43+08:00",
+      "ended_at": "2026-11-30T12:44:43+08:00",
+      "duration_ms": 0,
+      "interface": "authoring",
+      "protocol": "runtime",
+      "backend": "miniswe",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "seats": null,
+      "outcome": "rejected",
+      "rounds": 0,
+      "calls": 3,
+      "tokens": 2722,
+      "budget": null,
+      "gate_attempts": 0,
+      "gate_signature": null,
+      "gate": null,
+      "events": 3,
+      "patch": null,
+      "timeline": [
+        {
+          "ts": "2026-11-30T12:44:43+08:00",
+          "event": "run_start",
+          "interface": "authoring",
+          "protocol": "runtime",
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        },
+        {
+          "ts": "2026-11-30T12:44:43+08:00",
+          "event": "runtime_run",
+          "model": "deepseek-chat",
+          "stop_reason": "budget",
+          "claim_done": false,
+          "calls": 3,
+          "tokens": 2722
+        },
+        {
+          "ts": "2026-11-30T12:44:43+08:00",
+          "event": "run_end",
+          "calls": 3,
+          "rounds": 0,
+          "outcome": "rejected",
+          "tokens": 2722
+        }
+      ]
+    },
+    {
+      "run_id": "20261130T124402-02599b",
+      "task_id": "tabulate-366",
+      "started_at": "2026-11-30T12:44:04+08:00",
+      "ended_at": "2026-11-30T12:44:04+08:00",
+      "duration_ms": 1,
+      "interface": "authoring",
+      "protocol": "runtime",
+      "backend": "miniswe",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "seats": null,
+      "outcome": "rejected",
+      "rounds": 0,
+      "calls": 3,
+      "tokens": 2722,
+      "budget": null,
+      "gate_attempts": 0,
+      "gate_signature": null,
+      "gate": null,
+      "events": 3,
+      "patch": null,
+      "timeline": [
+        {
+          "ts": "2026-11-30T12:44:04+08:00",
+          "event": "run_start",
+          "interface": "authoring",
+          "protocol": "runtime",
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        },
+        {
+          "ts": "2026-11-30T12:44:04+08:00",
+          "event": "runtime_run",
+          "model": "deepseek-chat",
+          "stop_reason": "budget",
+          "claim_done": false,
+          "calls": 3,
+          "tokens": 2722
+        },
+        {
+          "ts": "2026-11-30T12:44:04+08:00",
+          "event": "run_end",
+          "calls": 3,
+          "rounds": 0,
+          "outcome": "rejected",
+          "tokens": 2722
+        }
+      ]
+    },
+    {
+      "run_id": "20261130T124325-5dddf3",
+      "task_id": "tabulate-366",
+      "started_at": "2026-11-30T12:43:28+08:00",
+      "ended_at": "2026-11-30T12:43:28+08:00",
+      "duration_ms": null,
+      "interface": "authoring",
+      "protocol": "runtime",
+      "backend": "miniswe",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "seats": null,
+      "outcome": null,
+      "rounds": null,
+      "calls": 3,
+      "tokens": null,
+      "budget": null,
+      "gate_attempts": 0,
+      "gate_signature": null,
+      "gate": null,
+      "events": 2,
+      "patch": null,
+      "timeline": [
+        {
+          "ts": "2026-11-30T12:43:28+08:00",
+          "event": "run_start",
+          "interface": "authoring",
+          "protocol": "runtime",
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        },
+        {
+          "ts": "2026-11-30T12:43:28+08:00",
+          "event": "runtime_run",
+          "model": "deepseek-chat",
+          "stop_reason": "budget",
+          "claim_done": false,
+          "calls": 3,
+          "tokens": 2722
+        }
+      ]
+    },
     {
       "run_id": "20261130T123657-607858",
       "task_id": "tabulate-366",
