@@ -1,7 +1,7 @@
 # 随行交付台 · 标识提案 v1
 
 > 2026-12-01。给「壳」做前端品牌区、给论文封面/答辩首页用；也可直接放进 README。
-> 方形应用图标（多尺寸 / favicon）见 [`icon/`](icon/README.md)。
+> 方形应用图标（多尺寸 / favicon）见 [`icon/`](icon/README.md)；单一对号方向见 [`check/`](check/README.md)。
 
 ## 概念：四门一印
 
