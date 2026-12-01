@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="100%" height="100%" role="img" aria-label="随行交付台 小尺寸图标">
+  <title>随行交付台 · 小尺寸图标（去三点、加粗）</title>
+  <rect width="1024" height="1024" fill="#15170F"/>
+  <g fill="none" stroke="#F4F4EE" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M200 400V200h200"/>
+    <path d="M624 200h200v200"/>
+    <path d="M824 624v200H624"/>
+    <path d="M400 824H200V624"/>
+  </g>
+  <path d="M320 520l160 160 240-320" fill="none" stroke="#E0B418" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
