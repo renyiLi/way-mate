@@ -1244,3 +1244,77 @@ tr.run-row { cursor: pointer; }
 }
 
 /* ---------- 打印：规则在 assets/print.css（media="print"） ----------------- */
+
+/* ---------- 宽屏：导航移到左侧边栏 ---------------------------------------- */
+/* 只改布局，不动 DOM：.topbar / .nav / .status 这些选择器和回归脚本共用。 */
+
+:root { --side: 224px; }
+
+@media (min-width: 1000px) {
+  .topbar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--side);
+    border-bottom: 0;
+    border-right: 1px solid var(--rule);
+    background: var(--paper);
+    backdrop-filter: none;
+  }
+
+  .topbar-in {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    height: 100%;
+    min-height: 0;
+    padding: 26px 20px;
+  }
+
+  .brand {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .nav {
+    flex-direction: column;
+    gap: 2px;
+    margin: 30px 0 0;
+  }
+
+  .nav a {
+    display: block;
+    padding: 9px 10px;
+    border-radius: 2px;
+    font-size: 14px;
+  }
+
+  .nav a::after { display: none; }
+
+  .nav a:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+
+  .nav a.is-active,
+  .nav a[aria-current="page"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .status {
+    margin-top: auto;
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+    white-space: normal;
+  }
+
+  main,
+  .foot { margin-left: var(--side); }
+}
+
+@media print {
+  main,
+  .foot { margin-left: 0 !important; }
+}
