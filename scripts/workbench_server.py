@@ -450,6 +450,13 @@ class Workbench:
 class Handler(SimpleHTTPRequestHandler):
     workbench: Workbench
 
+    def end_headers(self) -> None:  # noqa: D102 - 开发期别让浏览器缓存骗人
+        # 静态资源默认会被浏览器启发式缓存，改了 CSS 看不到效果。API 响应自带缓存头，
+        # 这里只补静态文件；否则每次改样式都要用户手动强刷。
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-store, max-age=0")
+        super().end_headers()
+
     def log_message(self, fmt: str, *args: object) -> None:  # noqa: D102 - 安静
         if "/api/" in self.path:
             super().log_message(fmt, *args)
