@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="随行交付台 · 工作台标识">
+  <title>随行交付台 · 主标识</title>
+  <g transform="translate(20 14) scale(0.205)">
+    <g fill="none" stroke="#15170F" stroke-width="56" stroke-linecap="round">
+      <path d="M250 470L170 820"/>
+      <path d="M512 470V820"/>
+      <path d="M774 470L854 820"/>
+    </g>
+    <rect x="160" y="380" width="704" height="90" rx="24" fill="#15170F"/>
+    <path d="M390 400V210H590L634 254V400Z" fill="#F4F4EE" stroke="#15170F" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M590 210V254H634" fill="none" stroke="#15170F" stroke-width="12" stroke-linejoin="round"/>
+    <g stroke="#15170F" stroke-width="10" stroke-linecap="round">
+      <path d="M430 300H540"/>
+      <path d="M430 334H510"/>
+    </g>
+    <rect x="540" y="320" width="54" height="54" rx="4" fill="#A82C1B"/>
+  </g>
+  <line x1="248" y1="52" x2="248" y2="188" stroke="#A82C1B" stroke-width="2" opacity="0.8"/>
+  <text x="280" y="112" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="46" font-weight="700" fill="#15170F" letter-spacing="2">随行交付台</text>
+  <text x="282" y="152" font-family="IBM Plex Mono, Consolas, monospace" font-size="13" letter-spacing="4" fill="#6C7064">WAY-MATE · DELIVERY BENCH</text>
+  <text x="282" y="182" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="14" fill="#6C7064">一张台面，三条腿，一份盖印的契约</text>
+</svg>

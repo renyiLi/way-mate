@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="100%" height="100%" role="img" aria-label="随行交付台标识（纸色，深底用）">
+  <title>随行交付台 · 工作台标识（纸色）</title>
+  <g fill="none" stroke="#F4F4EE" stroke-width="56" stroke-linecap="round">
+    <path d="M250 470L170 820"/>
+    <path d="M512 470V820"/>
+    <path d="M774 470L854 820"/>
+  </g>
+  <rect x="160" y="380" width="704" height="90" rx="24" fill="#F4F4EE"/>
+  <path d="M390 400V210H590L634 254V400Z" fill="#F4F4EE" stroke="#15170F" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M590 210V254H634" fill="none" stroke="#15170F" stroke-width="12" stroke-linejoin="round"/>
+  <g stroke="#15170F" stroke-width="10" stroke-linecap="round">
+    <path d="M430 300H540"/>
+    <path d="M430 334H510"/>
+  </g>
+  <rect x="540" y="320" width="54" height="54" rx="4" fill="#A82C1B"/>
+</svg>
