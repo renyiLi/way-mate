@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>随行交付台 · 抽象工作台标识</title>
+<style>
+  :root{--paper:#e8e9e2;--sheet:#f4f4ee;--ink:#15170f;--ink2:#3a3e33;--muted:#6c7064;--rule:#c8cabe;--seal:#a82c1b;--pass:#2a5a43;--hazard:#e0b418}
+  *{box-sizing:border-box} html,body{margin:0}
+  body{width:1200px;min-height:850px;background:var(--paper);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif;padding:38px 48px 28px}
+  .kicker{font:12px/1 "IBM Plex Mono",Consolas,monospace;letter-spacing:4px;color:var(--seal);text-transform:uppercase}
+  h1{margin:12px 0 6px;font-size:38px;letter-spacing:2px;line-height:1.1}
+  h1 span{font-size:17px;color:var(--muted);font-weight:400;letter-spacing:3px;margin-left:10px}
+  .lede{margin:0;color:var(--ink2);font-size:14px;line-height:1.7;max-width:980px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+  .card{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:20px 22px}
+  .card.dark{background:var(--ink);border-color:var(--ink)}
+  .label{font:10px/1 "IBM Plex Mono",Consolas,monospace;letter-spacing:3px;color:var(--muted);text-transform:uppercase;margin-bottom:10px}
+  .card.dark .label{color:#a9ac9f}
+  .lockup img{display:block;width:100%;height:auto}
+  .compare{display:flex;align-items:center;justify-content:center;gap:18px;height:210px}
+  .compare figure{margin:0;text-align:center}
+  .compare figure img{width:180px;height:180px;display:block}
+  .compare figcaption{font-size:10px;color:var(--muted);margin-top:6px;line-height:1.5}
+  .arrow{font:20px/1 "IBM Plex Mono",Consolas,monospace;color:var(--seal)}
+  .read p{margin:0 0 7px;font-size:12.5px;line-height:1.75;color:var(--ink2)}
+  .read b{color:var(--ink)}
+  .sizes{display:flex;align-items:flex-end;gap:22px;margin-top:8px}
+  .sizes figure{margin:0;text-align:center}
+  .sizes figcaption{font:9px/1 "IBM Plex Mono",Consolas,monospace;color:var(--muted);margin-top:5px}
+  footer{margin-top:16px;border-top:1px solid var(--rule);padding-top:9px;display:flex;justify-content:space-between;font:9px/1 "IBM Plex Mono",Consolas,monospace;color:var(--muted);letter-spacing:2px}
+</style>
+</head>
+<body>
+  <div class="kicker">Abstract mark · 把工作台收成三条线</div>
+  <h1>随行交付台 <span>抽象工作台 / Abstract workbench</span></h1>
+  <p class="lede">去掉纸的插画细节，留下三个结构：一条台面、三条腿、一方印。它仍然是一张工作台，但更像一个标志，而不是一张插画。</p>
+
+  <section class="row">
+    <div class="card lockup">
+      <div class="label">Primary / 主标识</div>
+      <img src="primary.png" alt="随行交付台抽象主标识">
+    </div>
+    <div class="card dark lockup">
+      <div class="label">Reversed / 反白</div>
+      <img src="reversed.png" alt="随行交付台抽象反白标识">
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="card">
+      <div class="label">From literal to abstract / 从具象到抽象</div>
+      <div class="compare">
+        <figure><img src="../workbench-mark-512.png" alt="具象工作台"><figcaption>具象：台面、纸、折角、线</figcaption></figure>
+        <div class="arrow">→</div>
+        <figure><img src="mark-512.png" alt="抽象工作台"><figcaption>抽象：台面、三腿、印</figcaption></figure>
+      </div>
+      <div class="sizes">
+        <figure><img src="mark-128.png" width="80" alt="128"><figcaption>128</figcaption></figure>
+        <figure><img src="mark-64.png" width="56" alt="64"><figcaption>64</figcaption></figure>
+        <figure><img src="mark-32.png" width="32" alt="32"><figcaption>32</figcaption></figure>
+        <figure><img src="mark-16.png" width="16" alt="16"><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="card read">
+      <div class="label">Read / 三个结构</div>
+      <p><b>台面：</b>一条厚横梁。它是工作台，也是交付台的台面；横平，才放得住东西。</p>
+      <p><b>三条腿：</b>左、中、右三个支点，对应提案 / 复核 / 裁决。腿向外撇，是“可折叠、可带走”的随行感；中间那条最直，是最后拍板的那条。</p>
+      <p><b>红方印：</b>台面上唯一一块红。它不是按钮，是契约盖章的位置：纸可以省掉，印不能省。</p>
+      <p><b>去掉的：</b>纸的轮廓、折角、文档线、勾。留下的不是“桌子”，是“台 + 三座 + 印”的关系。</p>
+    </div>
+  </section>
+
+  <footer><span>WAY-MATE · DELIVERY BENCH</span><span>ABSTRACT v1 · 2026-12-01</span></footer>
+</body>
+</html>

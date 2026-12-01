@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="随行交付台 · 抽象标识（反白）">
+  <title>随行交付台 · 抽象标识（反白）</title>
+  <rect width="760" height="240" fill="#15170F"/>
+  <g transform="translate(20 14) scale(0.205)">
+    <g fill="#F4F4EE">
+      <path d="M250 426H326L242 820H196Z"/>
+      <path d="M482 426H546L530 820H486Z"/>
+      <path d="M698 426H774L828 820H782Z"/>
+      <rect x="160" y="330" width="704" height="96" rx="26"/>
+    </g>
+    <rect x="590" y="272" width="88" height="88" rx="6" fill="#A82C1B"/>
+  </g>
+  <line x1="248" y1="52" x2="248" y2="188" stroke="#A82C1B" stroke-width="2"/>
+  <text x="280" y="112" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="46" font-weight="700" fill="#F4F4EE" letter-spacing="2">随行交付台</text>
+  <text x="282" y="152" font-family="IBM Plex Mono, Consolas, monospace" font-size="13" letter-spacing="4" fill="#F4F4EE" opacity="0.6">WAY-MATE · DELIVERY BENCH</text>
+  <text x="282" y="182" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="14" fill="#F4F4EE" opacity="0.55">一张台面，三条腿，一方印</text>
+</svg>
