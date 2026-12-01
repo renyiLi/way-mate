@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="随行交付台 · 单色标识">
+  <title>随行交付台 · 单色标识</title>
+  <g transform="translate(24 18) scale(0.72)" fill="none" stroke="#15170F" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 104V58h46"/>
+    <path d="M176 58h46v46"/>
+    <path d="M222 176v46h-46"/>
+    <path d="M104 222H58v-46"/>
+    <path d="M94 144l34 34 62-70" stroke-width="20"/>
+  </g>
+  <g transform="translate(24 18) scale(0.72)" fill="#15170F">
+    <circle cx="112" cy="250" r="7"/>
+    <circle cx="140" cy="250" r="7"/>
+    <circle cx="168" cy="250" r="7"/>
+  </g>
+  <line x1="254" y1="52" x2="254" y2="188" stroke="#15170F" stroke-width="2" opacity="0.55"/>
+  <text x="286" y="112" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="46" font-weight="700" fill="#15170F" letter-spacing="2">随行交付台</text>
+  <text x="288" y="152" font-family="IBM Plex Mono, Consolas, monospace" font-size="13" letter-spacing="4" fill="#15170F" opacity="0.6">WAY-MATE · DELIVERY BENCH</text>
+  <text x="288" y="182" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="14" fill="#15170F" opacity="0.6">模型可以争论，闸门说了算</text>
+</svg>

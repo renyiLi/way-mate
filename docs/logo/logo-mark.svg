@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 280" width="280" height="280" role="img" aria-label="随行交付台标识：四道闸门围成契约印，交付从中间通过">
+  <title>随行交付台 · 标识</title>
+  <g fill="none" stroke="#A82C1B" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 104V58h46"/>
+    <path d="M176 58h46v46"/>
+    <path d="M222 176v46h-46"/>
+    <path d="M104 222H58v-46"/>
+  </g>
+  <path d="M94 144l34 34 62-70" fill="none" stroke="#2A5A43" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#15170F">
+    <circle cx="112" cy="250" r="7"/>
+    <circle cx="140" cy="250" r="7"/>
+    <circle cx="168" cy="250" r="7"/>
+  </g>
+</svg>
