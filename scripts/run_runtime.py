@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,7 +98,9 @@ def main() -> int:
     print(f"  工作区 {work}")
     print(f"  基线   {git_sha(work)}\n")
 
+    started = time.perf_counter()
     result = runtime.run_contract(workspace=work, task=task_text, contract=contract, budget=Budget(max_calls=args.budget))
+    duration_ms = int((time.perf_counter() - started) * 1000)
 
     print("── 轨迹")
     for step in result.transcript:
@@ -146,6 +149,7 @@ def main() -> int:
             calls=result.calls,
             tokens=result.tokens,
             rounds=0,
+            duration_ms=duration_ms,
         )
         audit.close()
         return 1
@@ -169,6 +173,7 @@ def main() -> int:
         calls=result.calls,
         tokens=result.tokens,
         rounds=len(result.transcript),
+        duration_ms=duration_ms,
     )
     audit.close()
 
