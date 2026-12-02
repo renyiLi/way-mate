@@ -277,3 +277,80 @@ def test_summarize_run_falls_back_to_runtime_run_cost():
     assert summary["tokens"] == 2722
     assert summary["calls"] == 3
     assert summary["outcome"] == ""  # 没有 run_end 就不编结论
+
+
+def _write_audit(path: Path, rows: list[dict]) -> Path:
+    path.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8"
+    )
+    return path
+
+
+def test_load_index_groups_by_run(tmp_path: Path):
+    audit = _write_audit(
+        tmp_path / "audit.jsonl",
+        [
+            {"event": "run_start", "run_id": "r1", "task_id": "a-1"},
+            {"event": "run_end", "run_id": "r1", "outcome": "accepted"},
+            {"event": "run_start", "run_id": "r2", "task_id": "b-2"},
+        ],
+    )
+    index = ws.load_index(audit)
+    assert set(index) == {"r1", "r2"}
+    assert len(index["r1"]) == 2
+
+
+def test_list_runs_sorted_filtered_and_limited(tmp_path: Path):
+    audit = _write_audit(
+        tmp_path / "audit.jsonl",
+        [
+            {"event": "run_start", "run_id": "20261201T090000-aaaaaa", "task_id": "a-1", "model": "deepseek-chat"},
+            {"event": "run_end", "run_id": "20261201T090000-aaaaaa", "outcome": "accepted"},
+            {"event": "run_start", "run_id": "20261201T100000-bbbbbb", "task_id": "b-2", "model": "kimi"},
+            {"event": "run_end", "run_id": "20261201T100000-bbbbbb", "outcome": "rejected"},
+            {"event": "run_start", "run_id": "20261201T110000-cccccc", "task_id": "a-1", "model": "kimi"},
+        ],
+    )
+    all_runs = ws.list_runs(audit=audit)
+    assert all_runs["total"] == 3
+    assert [r["run_id"] for r in all_runs["runs"]][0] == "20261201T110000-cccccc"
+
+    rejected = ws.list_runs(outcome="rejected", audit=audit)
+    assert [r["run_id"] for r in rejected["runs"]] == ["20261201T100000-bbbbbb"]
+
+    # 没有 run_end 的运行归入「未记录」，不伪装成通过
+    missing = ws.list_runs(outcome="未记录", audit=audit)
+    assert [r["run_id"] for r in missing["runs"]] == ["20261201T110000-cccccc"]
+
+    by_text = ws.list_runs(text="kimi", audit=audit)
+    assert by_text["total"] == 2
+
+    limited = ws.list_runs(limit=1, audit=audit)
+    assert len(limited["runs"]) == 1 and limited["total"] == 3
+
+
+def test_load_task_returns_recipe_and_contract(tmp_path: Path):
+    folder = tmp_path / "a-1"
+    folder.mkdir()
+    (folder / "task.json").write_text(json.dumps({"id": "a-1", "title": "t"}), encoding="utf-8")
+    (folder / "contract.yaml").write_text("task_id: a-1\n", encoding="utf-8")
+    detail = ws.load_task("a-1", tmp_path)
+    assert detail["task"]["id"] == "a-1"
+    assert "task_id: a-1" in detail["contract_yaml"]
+    assert ws.load_task("nope", tmp_path) is None
+
+
+def test_list_runs_sorts_by_time_not_id(tmp_path: Path):
+    """早期 fixture 的 run_id 形如 run-xxxx，字典序会排到 2026… 前面。"""
+    audit = _write_audit(
+        tmp_path / "audit.jsonl",
+        [
+            {"event": "run_start", "run_id": "run-abcdef1234", "ts": "2026-11-22T17:02:03+00:00"},
+            {"event": "run_start", "run_id": "20261201T110000-cccccc", "ts": "2026-12-01T11:00:00+00:00"},
+        ],
+    )
+    runs = ws.list_runs(audit=audit)
+    assert [r["run_id"] for r in runs["runs"]] == [
+        "20261201T110000-cccccc",
+        "run-abcdef1234",
+    ]

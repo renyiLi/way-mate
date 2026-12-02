@@ -4,7 +4,8 @@
 
 ## 0. 先说清楚现状
 
-**后端目前没有 HTTP 服务。** 它是一个 CLI + Python 库：
+**判定内核没有 HTTP 服务**，它是一个 CLI + Python 库；另有一个**本地演示服务**（§6），
+只做转发与轮询，不属于论文范围：
 
 | 入口 | 作用 | 状态 |
 |---|---|---|
@@ -15,12 +16,14 @@
 | `scripts/experiment_exact.py` | 对照实验 | 已实现 |
 | `runs/audit.jsonl` | 全部运行的结构化日志 | 已实现 |
 
-所以前端**现在**能做的只有两件事：
+前端可以**完全不依赖构建期快照**：
 
-1. 读 `runs/audit.jsonl`（JSONL，一行一个事件）来渲染运行记录；
-2. 读 `tasks/<id>/task.json` 与 `contract.yaml` 来渲染任务与契约。
+1. 读 `runs/audit.jsonl`（JSONL，一行一个事件）——快照模式；
+2. 或调 §6 的本地服务：`GET /api/runs`、`GET /api/runs/{id}`、`GET /api/tasks/{id}`——
+   在线模式。两种模式看到的是同一份真实数据，只是刷新时机不同。
 
-要等后端起 HTTP 服务，才谈得上"点按钮跑一次"。§6 是那份接口的草案。
+`web/` 采用双模：启动时探 `/api/health`，探到就用在线模式（可点按钮发起运行），
+探不到（含 `file://` 打开）就退回构建期快照。
 
 ## 1. 闸门结果（渲染判定的核心）
 
@@ -165,6 +168,8 @@ loop: {repair_rounds: 3, stop_on: all_green, on_exhausted: escalate_to_human}
 |---|---|---|---|
 | GET | `/api/health` | `{"ok": true, "time": "..."}` | 已实现 |
 | GET | `/api/tasks` | `{"tasks": [{id, title, tier, measured, target_test, repo}]}` | 已实现 |
+| GET | `/api/tasks/{id}` | `{"task": {...}, "contract_yaml": "..."}` | 已实现 |
+| GET | `/api/runs?limit=&outcome=&q=` | `{"total", "runs": [摘要]}`，按开始时间倒序 | 已实现 |
 | POST | `/api/runs` | `202 {"job_id", "status"}` | 已实现 |
 | GET | `/api/jobs/{job_id}` | 作业状态 + `output_tail`（末 30 行）+ `run_id` | 已实现 |
 | GET | `/api/runs/{run_id}` | §2 的交付结果 + §1 的闸门（从审计聚合） | 已实现 |

@@ -209,6 +209,7 @@ def summarize_run(events: list[dict[str, Any]]) -> dict[str, Any]:
     """把一次运行的审计事件聚合成页面要的形状。缺什么就留空，不猜。"""
     summary: dict[str, Any] = {
         "run_id": "",
+        "started_at": "",
         "task_id": "",
         "model": "",
         "outcome": "",
@@ -223,6 +224,7 @@ def summarize_run(events: list[dict[str, Any]]) -> dict[str, Any]:
         kind = event.get("event")
         summary["run_id"] = summary["run_id"] or str(event.get("run_id", ""))
         if kind == "run_start":
+            summary["started_at"] = event.get("ts") or summary["started_at"]
             summary["task_id"] = event.get("task_id") or summary["task_id"]
             summary["model"] = event.get("model") or summary["model"]
         elif kind == "runtime_run":
@@ -244,6 +246,68 @@ def summarize_run(events: list[dict[str, Any]]) -> dict[str, Any]:
             summary["calls"] = event.get("calls", summary["calls"])
             summary["duration_ms"] = event.get("duration_ms", summary["duration_ms"])
     return summary
+
+
+def load_index(audit: Path = AUDIT) -> dict[str, list[dict[str, Any]]]:
+    """把审计按 run_id 分组。文件不大（2000 余行，约 50 ms），直接读，不做缓存。"""
+    index: dict[str, list[dict[str, Any]]] = {}
+    if not audit.is_file():
+        return index
+    for line in audit.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        run_id = event.get("run_id")
+        if run_id:
+            index.setdefault(str(run_id), []).append(event)
+    return index
+
+
+def list_runs(
+    limit: int = 50,
+    outcome: str = "",
+    text: str = "",
+    audit: Path = AUDIT,
+) -> dict[str, Any]:
+    """运行列表：按 run_id 倒序（自带时间戳），支持结果筛选与关键字。"""
+    summaries = [summarize_run(events) for events in load_index(audit).values()]
+    if outcome and outcome != "all":
+        summaries = [s for s in summaries if (s["outcome"] or "未记录") == outcome]
+    if text:
+        needle = text.lower()
+        summaries = [
+            s
+            for s in summaries
+            if needle in s["run_id"].lower()
+            or needle in s["task_id"].lower()
+            or needle in s["model"].lower()
+        ]
+    # 按开始时间倒序。早期 fixture 的 run_id 形如 run-xxxxxxxx，
+    # 直接比 run_id 会把它排到 2026… 前面——那是错的。
+    summaries.sort(key=lambda s: (s["started_at"] or "", s["run_id"]), reverse=True)
+    return {"total": len(summaries), "runs": summaries[:limit]}
+
+
+def load_task(task_id: str, tasks_dir: Path = TASKS) -> dict[str, Any] | None:
+    """任务详情：配方 + 契约原文。任务不存在返回 None。"""
+    folder = tasks_dir / task_id
+    recipe_path = folder / "task.json"
+    if not recipe_path.is_file():
+        return None
+    try:
+        recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    contract_path = folder / "contract.yaml"
+    return {
+        "task": recipe,
+        "contract_yaml": contract_path.read_text(encoding="utf-8")
+        if contract_path.is_file()
+        else "",
+    }
 
 
 def load_run(run_id: str, audit: Path = AUDIT) -> dict[str, Any] | None:
@@ -489,6 +553,15 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/tasks":
             self.send_json({"tasks": list_tasks(self.workbench.root / "tasks")})
             return
+        if path.startswith("/api/tasks/"):
+            detail = load_task(path.removeprefix("/api/tasks/"), self.workbench.root / "tasks")
+            self.send_json(detail, 200) if detail else self.send_json(
+                {"error": "任务不存在"}, 404
+            )
+            return
+        if path == "/api/runs":
+            self.send_json(self._runs_from_query())
+            return
         if path.startswith("/api/jobs/"):
             job = self.workbench.job(path.removeprefix("/api/jobs/"))
             self.send_json(job, 200) if job else self.send_json({"error": "作业不存在"}, 404)
@@ -501,6 +574,21 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json({"error": "未知接口"}, 404)
             return
         super().do_GET()
+
+    def _runs_from_query(self) -> dict[str, Any]:
+        from urllib.parse import parse_qs
+
+        query = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        try:
+            limit = int((query.get("limit") or ["50"])[0])
+        except ValueError:
+            limit = 50
+        return list_runs(
+            limit=max(1, min(limit, 500)),
+            outcome=(query.get("outcome") or [""])[0],
+            text=(query.get("q") or [""])[0],
+            audit=self.workbench.audit,
+        )
 
     def do_POST(self) -> None:  # noqa: N802 - 标准库约定
         path = self.path.split("?")[0]
